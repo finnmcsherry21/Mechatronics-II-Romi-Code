@@ -12,6 +12,8 @@ Run the test code in the project folder:
 
 """
 
+
+
 from pyb import Pin, Timer, I2C
 import NEWimu_calibration
 import NEWgains
@@ -25,6 +27,8 @@ from NEWimudriver import BNO055
 from NEWdrive import MotorDriver, WheelEncoder, MotorControlTask
 from NEWlinecontrol import LineSensorArray, LineController
 from NEWfinaltrack import FinalTrack
+
+
 
 
 # ----- Motor setup -----
@@ -52,6 +56,7 @@ if chip_id != 0xA0:
 
 def main():
 
+    
     left_wheel_encoder = WheelEncoder(left_encoder_timer, direction=-1)
     right_wheel_encoder = WheelEncoder(right_encoder_timer, direction=-1)
 
