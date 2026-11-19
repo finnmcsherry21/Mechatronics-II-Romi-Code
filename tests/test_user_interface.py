@@ -98,8 +98,12 @@ class FakeMotorTask:
         self.log_time = []
         self.log_position = []
         self.log_velocity = []
+        self.log_estimated_velocity = []
         self.log_voltage = []
         self.log_setpoint = []
+        self.observer_feedback_enabled = False
+        self.discrete_pi_enabled = False
+        self.logging_enabled = True
 
     def set_gains(self, proportional_gain, integral_gain):
         self.gains.append((proportional_gain, integral_gain))
@@ -110,6 +114,19 @@ class FakeMotorTask:
 
     def set_setpoint(self, setpoint):
         self.setpoints.append(setpoint)
+
+    def set_observer_feedback(self, enabled):
+        self.observer_feedback_enabled = enabled
+        if not enabled:
+            self.discrete_pi_enabled = False
+
+    def set_discrete_pi(self, enabled):
+        self.discrete_pi_enabled = enabled
+        if enabled:
+            self.observer_feedback_enabled = True
+
+    def set_logging_enabled(self, enabled):
+        self.logging_enabled = enabled
 
     def stop(self):
         self.stopped += 1
@@ -384,6 +401,21 @@ class UserInterfaceTests(unittest.TestCase):
         self.enter_number("0.56")
         self.assertEqual(self.user_interface.state, self.user_module.TaskUser.MENU)
         self.assertEqual(self.user_interface.value, 0.56)
+
+    def test_observer_mode_commands_update_both_motor_tasks(self):
+        self.press("o")
+        self.assertTrue(self.left_motor_task.observer_feedback_enabled)
+        self.assertTrue(self.right_motor_task.observer_feedback_enabled)
+        self.assertFalse(self.left_motor_task.discrete_pi_enabled)
+
+        self.press("p")
+        self.assertTrue(self.left_motor_task.discrete_pi_enabled)
+        self.assertTrue(self.right_motor_task.discrete_pi_enabled)
+
+        self.press("b")
+        self.assertFalse(self.left_motor_task.observer_feedback_enabled)
+        self.assertFalse(self.right_motor_task.observer_feedback_enabled)
+        self.assertFalse(self.left_motor_task.discrete_pi_enabled)
 
     def test_g_command_applies_and_saves_gains(self):
         self.press("g")

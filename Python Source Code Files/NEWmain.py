@@ -1,32 +1,51 @@
 
-"""
-Push changes to GitHub from the project folder:
-
-git add .
-git commit -m "Describe your changes"
-git push origin main
-
-
-Run the test code in the project folder:
-
-
-"""
+# Push changes to GitHub from the project folder:
+#
+# git add .
+# git commit -m "Describe your changes"
+# git push origin main
+#
+# Run the test code in the project folder:
+# python -B -m unittest discover -s tests
 
 
 
-from pyb import Pin, Timer, I2C
-import NEWimu_calibration
-import NEWgains
-
-import NEWtaskuser
-import NEWcotask
-import array
-import NEWline_calibration
 import gc
+
+ENABLE_FINAL_TRACK = False
+
+gc.collect()
+from pyb import Pin, Timer, I2C
+gc.collect()
+import NEWimu_calibration
+gc.collect()
+import NEWgains
+gc.collect()
+import NEWtaskuser
+gc.collect()
+import NEWcotask
+gc.collect()
+import array
+gc.collect()
+import NEWline_calibration
+gc.collect()
 from NEWimudriver import BNO055
+gc.collect()
 from NEWdrive import MotorDriver, WheelEncoder, MotorControlTask
+gc.collect()
 from NEWlinecontrol import LineSensorArray, LineController
-from NEWfinaltrack import FinalTrack
+gc.collect()
+if ENABLE_FINAL_TRACK:
+    from NEWfinaltrack import FinalTrack
+    gc.collect()
+
+
+def make_float_log(size):
+    gc.collect()
+    values = array.array('f')
+    for _ in range(size):
+        values.append(0.0)
+    return values
 
 
 
@@ -56,33 +75,31 @@ if chip_id != 0xA0:
 
 def main():
 
-    
+    gc.collect()
     left_wheel_encoder = WheelEncoder(left_encoder_timer, direction=-1)
     right_wheel_encoder = WheelEncoder(right_encoder_timer, direction=-1)
 
     # Preallocate arrays for five seconds of 20 ms motor data.
     size = 250
-    left_log_position = array.array('f', [0] * size)
-    left_log_velocity = array.array('f', [0] * size)
-    left_log_time = array.array('f', [0] * size)
-    left_log_voltage = array.array('f', [0] * size)
-    left_log_setpoint = array.array('f', [0] * size)
-
-    right_log_position = array.array('f', [0] * size)
-    right_log_velocity = array.array('f', [0] * size)
-    right_log_time = array.array('f', [0] * size)
-    right_log_voltage = array.array('f', [0] * size)
-    right_log_setpoint = array.array('f', [0] * size)
+    motor_log_position = make_float_log(size)
+    motor_log_velocity = make_float_log(size)
+    motor_log_time = make_float_log(size)
+    motor_log_voltage = make_float_log(size)
+    motor_log_setpoint = make_float_log(size)
+    motor_log_estimated_velocity = make_float_log(size)
       
     gc.collect()  # Run garbage collection to free up memory before starting tasks 
 
     # Create motor, line, outer-controller, and user-interface objects.
-    left_motor_task = MotorControlTask(right_motor_driver, right_wheel_encoder, left_log_time, left_log_position, left_log_velocity, left_log_voltage, left_log_setpoint)
-    right_motor_task = MotorControlTask(left_motor_driver, left_wheel_encoder, right_log_time, right_log_position, right_log_velocity, right_log_voltage, right_log_setpoint)
-    line_sensor_array = LineSensorArray()
+    left_motor_task = MotorControlTask(right_motor_driver, right_wheel_encoder, motor_log_time, motor_log_position, motor_log_velocity, motor_log_voltage, motor_log_setpoint, motor_log_estimated_velocity)
+    right_motor_task = MotorControlTask(left_motor_driver, left_wheel_encoder, motor_log_time, motor_log_position, motor_log_velocity, motor_log_voltage, motor_log_setpoint, motor_log_estimated_velocity)
+    line_sensor_array = LineSensorArray(motor_log_time, motor_log_position, motor_log_velocity)
     line_controller = LineController(left_motor_task, right_motor_task, line_sensor_array, imu_sensor)
     user_interface = NEWtaskuser.TaskUser(left_motor_task, right_motor_task, line_controller, line_sensor_array, imu_sensor)
-    final_track = FinalTrack()
+    final_track = None
+    if ENABLE_FINAL_TRACK:
+        final_track = FinalTrack()
+    gc.collect()
 
 
     try:
@@ -168,12 +185,13 @@ def main():
                 period=1,
                 profile=True))
     
-    NEWcotask.task_list.append(
-    NEWcotask.Task(final_track.run(),
-                name="Final Track Task",
-                priority=1,
-                period=20,
-                profile=True))
+    if final_track is not None:
+        NEWcotask.task_list.append(
+        NEWcotask.Task(final_track.run(),
+                    name="Final Track Task",
+                    priority=1,
+                    period=20,
+                    profile=True))
     
 
     try:

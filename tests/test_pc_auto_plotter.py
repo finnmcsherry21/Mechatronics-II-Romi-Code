@@ -63,12 +63,12 @@ class AutoPlotterTests(unittest.TestCase):
     def test_collect_dataset_keeps_only_complete_finite_rows(self):
         serial_port = FakeSerial([
             b"Romi is ready\r\n",
-            b"Time(s), Position(rad), Velocity(rad/s), Input Voltage(V), Setpoint(rad/s)\r\n",
-            b"0, 0.1, 2.0, 3.0, 2.5\r\n",
-            b"1, 0.2, nan, 3.1, 2.5\r\n",
-            b"2, 0.3, 2.1, 3.2\r\n",
-            b"3, 0.4, 2.2, 3.3, 2.5, extra\r\n",
-            b"4, 0.5, 2.3, 3.4, 2.5\r\n",
+            b"Time(s), Position(rad), Velocity(rad/s), Estimated Velocity(rad/s), Input Voltage(V), Setpoint(rad/s)\r\n",
+            b"0, 0.1, 2.0, 1.9, 3.0, 2.5\r\n",
+            b"1, 0.2, nan, 2.0, 3.1, 2.5\r\n",
+            b"2, 0.3, 2.1, 2.0, 3.2\r\n",
+            b"3, 0.4, 2.2, 2.1, 3.3, 2.5, extra\r\n",
+            b"4, 0.5, 2.3, 2.2, 3.4, 2.5\r\n",
             b"End of data # completed\r\n",
         ])
 
@@ -76,7 +76,7 @@ class AutoPlotterTests(unittest.TestCase):
 
         self.assertEqual(headers, list(self.plotter.EXPECTED_HEADERS))
         self.assertEqual(columns, [
-            [0.0, 4.0], [0.1, 0.5], [2.0, 2.3], [3.0, 3.4], [2.5, 2.5],
+            [0.0, 4.0], [0.1, 0.5], [2.0, 2.3], [1.9, 2.2], [3.0, 3.4], [2.5, 2.5],
         ])
 
     def test_collect_dataset_times_out_before_a_header(self):
@@ -89,8 +89,8 @@ class AutoPlotterTests(unittest.TestCase):
     def test_collect_dataset_times_out_after_a_partial_response(self):
         clock = FakeClock()
         serial_port = FakeSerial([
-            b"Time(s), Position(rad), Velocity(rad/s), Input Voltage(V), Setpoint(rad/s)\r\n",
-            b"0, 0.1, 2.0, 3.0, 2.5\r\n",
+            b"Time(s), Position(rad), Velocity(rad/s), Estimated Velocity(rad/s), Input Voltage(V), Setpoint(rad/s)\r\n",
+            b"0, 0.1, 2.0, 1.9, 3.0, 2.5\r\n",
         ], clock=clock, empty_wait=self.plotter.BETWEEN_LINES_TIMEOUT)
 
         with self.assertRaisesRegex(TimeoutError, "before End of data"):
@@ -99,7 +99,7 @@ class AutoPlotterTests(unittest.TestCase):
     def test_send_setup_and_test_commands_match_firmware_protocol(self):
         serial_port = FakeSerial()
         headers = list(self.plotter.EXPECTED_HEADERS)
-        columns = [[0.0], [0.0], [0.0], [0.0], [self.plotter.VELOCITY]]
+        columns = [[0.0], [0.0], [0.0], [0.0], [0.0], [self.plotter.VELOCITY]]
 
         with patch.object(self.plotter, "collect_dataset", return_value=(headers, columns)), \
              patch.object(self.plotter, "save_response_plot") as save_plot:
@@ -107,8 +107,8 @@ class AutoPlotterTests(unittest.TestCase):
 
         expected_setup = [
             b"k",
-            b"0.25\r\n", b"0.05\r\n", b"0.25\r\n", b"0.05\r\n",
-            b"v", b"7.5\r\n",
+            b"0.35\r", b"0.45\r", b"0.25\r", b"0.05\r",
+            b"v", b"15\r",
         ]
         self.assertEqual(serial_port.writes, expected_setup + [b"l"] + expected_setup + [b"r"])
         self.assertEqual(save_plot.call_args_list[0].args[0], "left")
@@ -117,7 +117,7 @@ class AutoPlotterTests(unittest.TestCase):
     def test_straight_drive_sends_duration_and_saves_plot(self):
         serial_port = FakeSerial()
         headers = list(self.plotter.EXPECTED_HEADERS)
-        columns = [[0.0], [0.0], [0.0], [0.0], [self.plotter.VELOCITY]]
+        columns = [[0.0], [0.0], [0.0], [0.0], [0.0], [self.plotter.VELOCITY]]
 
         with patch.object(self.plotter, "collect_dataset", return_value=(headers, columns)), \
              patch.object(self.plotter, "save_response_plot") as save_plot:
@@ -125,28 +125,28 @@ class AutoPlotterTests(unittest.TestCase):
 
         expected_setup = [
             b"k",
-            b"0.25\r\n", b"0.05\r\n", b"0.25\r\n", b"0.05\r\n",
-            b"v", b"7.5\r\n",
+            b"0.35\r", b"0.45\r", b"0.25\r", b"0.05\r",
+            b"v", b"15\r",
         ]
         self.assertEqual(
             serial_port.writes,
-            expected_setup + [b"u", b"2.5\r\n"]
+            expected_setup + [b"u", b"2.5\r"]
         )
         self.assertEqual(save_plot.call_args.args[0], "straight")
 
     def test_save_response_plot_creates_a_png(self):
         headers = list(self.plotter.EXPECTED_HEADERS)
-        columns = [[0.0, 1.0], [0.0, 0.2], [1.0, 2.0], [2.0, 3.0], [1.5, 1.5]]
+        columns = [[0.0, 1.0], [0.0, 0.2], [1.0, 2.0], [0.9, 1.9], [2.0, 3.0], [1.5, 1.5]]
 
         with tempfile.TemporaryDirectory() as directory:
             filename = self.plotter.save_response_plot("left", headers, columns, directory)
-            self.assertEqual(filename.name, "latest_left_motor_response.png")
+            self.assertEqual(filename.name, "left_motor_response_1.png")
             self.assertTrue(filename.is_file())
             self.assertGreater(filename.stat().st_size, 0)
 
     def test_plot_rejects_misaligned_columns(self):
         headers = list(self.plotter.EXPECTED_HEADERS)
-        columns = [[0.0], [0.0], [0.0, 1.0], [0.0], [0.0]]
+        columns = [[0.0], [0.0], [0.0, 1.0], [0.0], [0.0], [0.0]]
 
         with self.assertRaisesRegex(ValueError, "different lengths"):
             self.plotter.save_response_plot("left", headers, columns)

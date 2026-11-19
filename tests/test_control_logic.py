@@ -23,6 +23,7 @@
 import importlib.util
 import os
 import sys
+import types
 import unittest
 
 
@@ -46,6 +47,30 @@ class FakePyb:
 
 
 sys.modules["pyb"] = FakePyb()
+
+
+class FakeArray:
+    def __init__(self, values):
+        self.values = values
+
+    def __getitem__(self, index):
+        if isinstance(index, tuple):
+            return self.values[index[0]][index[1]]
+        return self.values[index]
+
+    def __setitem__(self, index, value):
+        self.values[index] = value
+
+
+class FakeNumpy:
+    @staticmethod
+    def array(values):
+        return FakeArray(values)
+
+
+fake_ulab = types.ModuleType("ulab")
+fake_ulab.numpy = FakeNumpy()
+sys.modules["ulab"] = fake_ulab
 
 
 class FakeMicroPython:

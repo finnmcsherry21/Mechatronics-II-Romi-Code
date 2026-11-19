@@ -1,12 +1,20 @@
+import gc
+
+gc.collect()
 import pyb
+gc.collect()
 import NEWline_calibration
+gc.collect()
 import NEWimu_calibration
+gc.collect()
 import NEWgains
+gc.collect()
 import time
 
 
 ser = pyb.USB_VCP()
 OPTIMAL_GAINS_FILENAME = "NEWoptimal_gains.json"
+MAXIMUM_NUMBER_CHARACTERS = 16
 
 
 class TaskUser:
@@ -71,20 +79,29 @@ class TaskUser:
         print("| d/D | Start line following                                                   |")
         print("| m/M | Start manual driving                                                   |")
         print("| u/U | Drive straight for a set time                                          |")
+        print("| b/B | Use encoder velocity feedback with the original controller             |")
+        print("| o/O | Use observer velocity feedback with the original controller            |")
+        print("| p/P | Use observer velocity feedback with the discrete PI controller         |")
         print("| e/E | Stop driving and return to menu                                        |")
         print("+-----+------------------------------------------------------------------------+")
 
     def print_data(self, motor_task):
         if self.print_index == -1:
-            print("Time(s), Position(rad), Velocity(rad/s), Input Voltage(V), Setpoint(rad/s)")
+            print("Time(s), Position(rad), Velocity(rad/s), Estimated Velocity(rad/s), Input Voltage(V), Setpoint(rad/s)")
             self.print_index = 0
 
         elif self.print_index < motor_task.sample_index:
             index = self.print_index
-            print("{},{},{},{},{}".format(
+            estimated_velocity = 0.0
+            if hasattr(motor_task, "log_estimated_velocity") and \
+                    motor_task.log_estimated_velocity is not None:
+                estimated_velocity = motor_task.log_estimated_velocity[index]
+
+            print("{},{},{},{},{},{}".format(
                 motor_task.log_time[index],
                 motor_task.log_position[index],
                 motor_task.log_velocity[index],
+                estimated_velocity,
                 motor_task.log_voltage[index],
                 motor_task.log_setpoint[index]
             ))
@@ -134,6 +151,12 @@ class TaskUser:
             return None
 
         char_in = ser.read(1).decode()
+
+        if char_in not in {"\r", "\n", "\x7f"} and \
+                len(self.number_buffer) >= MAXIMUM_NUMBER_CHARACTERS:
+            print("Number is too long. Press Backspace or Enter to try again.")
+            self.number_invalid = True
+            return None
 
         if char_in in "0123456789":
             if self.number_buffer == ["0"] or \
@@ -210,6 +233,8 @@ class TaskUser:
             return
 
         self.stop_driving()
+        self.left_motor_task.set_logging_enabled(motor_task is self.left_motor_task)
+        self.right_motor_task.set_logging_enabled(motor_task is self.right_motor_task)
         motor_task.start(self.value)
         self.state = state
 
@@ -223,6 +248,8 @@ class TaskUser:
 
         self.line_sensor_array.start_logging()
         self.line_controller.enable(self.value)
+        self.left_motor_task.set_logging_enabled(False)
+        self.right_motor_task.set_logging_enabled(False)
         self.left_motor_task.start(self.value, continuous=True)
         self.right_motor_task.start(self.value, continuous=True)
         print("Starting line following. Type S to lane switch or E to stop.")
@@ -234,6 +261,8 @@ class TaskUser:
             return
 
         self.stop_driving()
+        self.left_motor_task.set_logging_enabled(False)
+        self.right_motor_task.set_logging_enabled(False)
         self.left_motor_task.start(0.0, continuous=True)
         self.right_motor_task.start(0.0, continuous=True)
         print("Manual driving: W forward, S reverse, A left, D right, E stop.")
@@ -307,12 +336,32 @@ class TaskUser:
         self.stop_driving()
         self.left_motor_task.test_duration = duration_s
         self.right_motor_task.test_duration = duration_s
+        self.left_motor_task.set_logging_enabled(True)
+        self.right_motor_task.set_logging_enabled(False)
         self.left_motor_task.start(self.value, continuous=False)
         self.right_motor_task.start(self.value, continuous=False)
         self.line_sensor_array.start_logging()
         self.output_motor_task = self.left_motor_task
         self.print_index = -1
         self.state = TaskUser.STRAIGHT_DRIVE
+
+    def set_observer_mode(self, mode):
+        if mode == "baseline":
+            self.left_motor_task.set_observer_feedback(False)
+            self.right_motor_task.set_observer_feedback(False)
+            print("Using encoder velocity feedback with the original controller.")
+
+        elif mode == "observer":
+            self.left_motor_task.set_observer_feedback(True)
+            self.right_motor_task.set_observer_feedback(True)
+            self.left_motor_task.set_discrete_pi(False)
+            self.right_motor_task.set_discrete_pi(False)
+            print("Using observer velocity feedback with the original controller.")
+
+        elif mode == "observer_pi":
+            self.left_motor_task.set_discrete_pi(True)
+            self.right_motor_task.set_discrete_pi(True)
+            print("Using observer velocity feedback with the discrete PI controller.")
 
     def update_menu(self):
         command = self.read_command()
@@ -332,6 +381,15 @@ class TaskUser:
             print("How long should the robot drive straight for? Enter time in seconds.")
             self.start_number_input()
             self.state = TaskUser.STRAIGHT_DRIVE_INPUT
+
+        elif command == "b":
+            self.set_observer_mode("baseline")
+
+        elif command == "o":
+            self.set_observer_mode("observer")
+
+        elif command == "p":
+            self.set_observer_mode("observer_pi")
             
         elif command == "k":
             self.start_gain_entry(save_on_completion=False)

@@ -9,6 +9,7 @@ Romi differential-drive robot. Firmware module names intentionally retain the
 - `main.py` starts `NEWmain.py` on the STM32.
 - `NEWdrive.py` contains motor driving, encoder measurement, velocity control,
   and the motor-control task.
+- `NEWobserver.py` contains the 20 ms wheel observer and discrete PI controller.
 - `NEWlinecontrol.py` contains line sensing, line following, and lane
   switching.
 - `NEWtaskuser.py` handles PuTTY commands, calibration, and test workflow.
@@ -34,8 +35,8 @@ Run `PC Tools/NEWPC_auto_plotter.py` on the computer, not on the STM32. It requi
 Romi's USB virtual COM port.
 
 The script sends gains and a velocity setpoint, then runs the straight-drive
-command by default. It overwrites `latest_straight_motor_response.png` with
-the motor data printed by the Romi. Set `RUN_STRAIGHT_DRIVE = False` in
+command by default. It saves numbered response plots containing encoder
+velocity, estimated velocity, setpoint, and limited voltage. Set `RUN_STRAIGHT_DRIVE = False` in
 `PC Tools/NEWPC_auto_plotter.py` to run the original left- and right-wheel
 tests instead. The script does not save CSV files.
 
@@ -46,6 +47,15 @@ gains and save them as `NEWoptimal_gains.json`. Valid saved gains are applied
 automatically on the next startup; you still need to enter a velocity setpoint
 with `V` before starting a motor test or line following. Press `K` to apply a
 temporary set of gains without changing the saved file.
+
+## Observer modes
+
+Both wheel observers run during every motor-control pass and reset at the
+start of each independent motor test. Press `B` for the original encoder
+velocity feedback, `O` for observer velocity feedback with the original
+controller, or `P` for observer velocity feedback with the discrete PI
+controller. The observer uses 20 ms matrices, encoder position in radians,
+and the limited voltage applied to the motor driver. Stop driving with `E`.
 
 ## Desktop checks
 

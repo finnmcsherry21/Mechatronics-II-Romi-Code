@@ -1,14 +1,23 @@
 import array
 import gc
 import math
+gc.collect()
 from pyb import Pin, Timer
 import pyb
 import time
+gc.collect()
+
+
+def make_array(typecode, size):
+    values = array.array(typecode)
+    for _ in range(size):
+        values.append(0)
+    return values
 
 
 class LineSensorArray:
 
-    def __init__(self):
+    def __init__(self, log_time=None, log_centroid=None, log_line_error=None):
         self.sensor1 = pyb.ADC(Pin.cpu.C2)
         self.sensor2 = pyb.ADC(Pin.cpu.C3)
         self.sensor3 = pyb.ADC(Pin.cpu.A0)
@@ -32,7 +41,7 @@ class LineSensorArray:
 
         self.sample_count = 5
         self.sensor_buffers = tuple(
-            array.array('H', [0] * self.sample_count)
+            make_array('H', self.sample_count)
             for sensor in self.sensors
         )
         self.sample_timer = pyb.Timer(4, freq=2500)
@@ -47,10 +56,15 @@ class LineSensorArray:
         self.center_sensor = 6.0
         self.line_detect_threshold = 0.10
 
-        data_size = 250
-        self.log_time = array.array('f', [0] * data_size)
-        self.log_centroid = array.array('f', [0] * data_size)
-        self.log_line_error = array.array('f', [0] * data_size)
+        if log_time is None or log_centroid is None or log_line_error is None:
+            data_size = 250
+            self.log_time = make_array('f', data_size)
+            self.log_centroid = make_array('f', data_size)
+            self.log_line_error = make_array('f', data_size)
+        else:
+            self.log_time = log_time
+            self.log_centroid = log_centroid
+            self.log_line_error = log_line_error
         self.log_index = 0
         self.logging = False
         self.log_start_time = 0

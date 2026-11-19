@@ -14,7 +14,8 @@ Run by pressing
 | --- | --- |
 | `Python Source Code Files/main.py` | MicroPython boot file; imports and runs `NEWmain.main()`. |
 | `Python Source Code Files/NEWmain.py` | Creates hardware objects, loads calibration files, creates tasks, and starts the scheduler. |
-| `Python Source Code Files/NEWdrive.py` | Motor driver, encoder conversion, inner velocity PI controller, and motor task. |
+| `Python Source Code Files/NEWdrive.py` | Motor driver, encoder conversion, inner velocity PI controller, observer integration, and motor task. |
+| `Python Source Code Files/NEWobserver.py` | Discrete wheel observer, duty-to-voltage conversion, and discrete PI controller. |
 | `Python Source Code Files/NEWlinecontrol.py` | QTR sensor array, centroid calculation, outer line PI controller, and dead-reckoned lane switch. |
 | `Python Source Code Files/NEWtaskuser.py` | PuTTY command interface, numeric input, calibration workflow, motor tests, and manual drive. |
 | `Python Source Code Files/NEWimudriver.py` | BNO055 register access, modes, heading, yaw rate, and calibration-profile reads/writes. |
@@ -41,7 +42,9 @@ Run by pressing
 | `MotorDriver` | Converts signed effort into a direction-pin state and PWM percentage. | `direction_pin`, `sleep_pin`, `pwm_channel`: hardware outputs; `direction`: motor-polarity multiplier. |
 | `WheelEncoder` | Reads a timer encoder and converts counts to wheel position/velocity. | `timer`, `direction`, `position_counts`, `previous_count`, `count_change`, `elapsed_time`, `speed_counts`, `previous_time`. |
 | `VelocityController` | Inner PI loop: wheel-velocity error to requested motor voltage. | `minimum_voltage`, `maximum_voltage`, `proportional_gain`, `integral_gain`, `integral_error`. |
-| `MotorControlTask` | Runs one motor's encoder update, velocity PI loop, driver command, and log. | `motor_driver`, `wheel_encoder`, five log arrays, `input_voltage`, `running`, `finished`, `sample_index`, `test_duration`, `continuous`, `velocity_setpoint`, `velocity_controller`, `start_time`. |
+| `MotorControlTask` | Runs one motor's encoder update, controller, observer update, driver command, and log. | `motor_driver`, `wheel_encoder`, six log arrays, `input_voltage`, `running`, `finished`, `sample_index`, `test_duration`, `continuous`, `velocity_setpoint`, `velocity_controller`, `observer`, `observer_pi_controller`, `observer_feedback_enabled`, `discrete_pi_enabled`, `start_time`. |
+| `WheelObserver` | Estimates wheel position, velocity, and disturbance from limited voltage and measured position. | `state_matrix`, `input_matrix`, `x_hat`, `x_next`, `input_vector`. |
+| `DiscretePIController` | Implements voltage-limited discrete PI control with anti-windup. | `proportional_gain`, `integral_gain`, `sample_period_s`, voltage limits, `integral_error`. |
 
 Method locals: encoder `current_count/current_time` update measurement; PI `error`, `candidate_error`, `candidate_voltage`, and `requested_voltage` calculate one control pass; motor task `position`, `velocity`, `elapsed_time`, and `effort` are the current sample.
 
@@ -94,7 +97,7 @@ Module variable `task_list` is the scheduler used by `NEWmain.py`.
 | `left_encoder_timer`, `right_encoder_timer` | Timer 3 and Timer 2 encoder counters. |
 | `imu_i2c`, `imu_sensor`, `chip_id` | BNO055 I2C connection, driver object, and startup wiring check. |
 | `left_wheel_encoder`, `right_wheel_encoder` | Encoder conversion objects. |
-| `left_log_*`, `right_log_*` | Preallocated five-second position, velocity, voltage, setpoint, and time logs. |
+| `left_log_*`, `right_log_*` | Preallocated five-second position, encoder velocity, estimated velocity, voltage, setpoint, and time logs. |
 | `left_motor_task`, `right_motor_task` | Inner velocity-control tasks for the physical left and right wheels. |
 | `line_sensor_array`, `line_controller` | Sensor/outer-control objects. |
 | `user_interface` | PuTTY command object. |

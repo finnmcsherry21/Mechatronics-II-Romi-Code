@@ -23,6 +23,7 @@ EXPECTED_HEADERS = (
     "Time(s)",
     "Position(rad)",
     "Velocity(rad/s)",
+    "Estimated Velocity(rad/s)",
     "Input Voltage(V)",
     "Setpoint(rad/s)",
 )
@@ -134,14 +135,15 @@ def save_response_plot(
     figure, axes = pyplot.subplots(2, 1, sharex=True)
 
     axes[0].plot(columns[0], columns[2], label=headers[2])
-    axes[0].plot(columns[0], columns[4], label=headers[4])
+    axes[0].plot(columns[0], columns[3], label=headers[3])
+    axes[0].plot(columns[0], columns[5], label=headers[5])
     axes[0].set_ylabel("Velocity (rad/s)")
     axes[0].legend()
     axes[0].grid(True)
 
-    axes[1].plot(columns[0], columns[3], label=headers[3])
+    axes[1].plot(columns[0], columns[4], label=headers[4])
     axes[1].set_xlabel(headers[0])
-    axes[1].set_ylabel(headers[3])
+    axes[1].set_ylabel(headers[4])
     axes[1].grid(True)
 
     figure.suptitle("{} Motor Response".format(motor_name.title()))

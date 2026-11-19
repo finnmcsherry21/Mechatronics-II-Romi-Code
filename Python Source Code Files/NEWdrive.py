@@ -1,6 +1,13 @@
+import gc
+
+gc.collect()
 from pyb import Pin, Timer
 from math import pi
 import time
+gc.collect()
+from NEWobserver import WheelObserver, DiscretePIController, \
+    BATTERY_VOLTAGE_REFERENCE_V, duty_to_limited_voltage
+gc.collect()
 
 
 class MotorDriver:
@@ -154,7 +161,9 @@ class VelocityController:
 
 class MotorControlTask:
 
-    def __init__(self, motor_driver, wheel_encoder, log_time, log_position, log_velocity, log_voltage, log_setpoint):
+    def __init__(self, motor_driver, wheel_encoder, log_time, log_position,
+                 log_velocity, log_voltage, log_setpoint,
+                 log_estimated_velocity=None):
         self.motor_driver = motor_driver
         self.wheel_encoder = wheel_encoder
         self.log_time = log_time
@@ -162,6 +171,7 @@ class MotorControlTask:
         self.log_velocity = log_velocity
         self.log_voltage = log_voltage
         self.log_setpoint = log_setpoint
+        self.log_estimated_velocity = log_estimated_velocity
 
         self.input_voltage = 0.0
         self.running = False
@@ -171,13 +181,37 @@ class MotorControlTask:
         self.continuous = False
         self.velocity_setpoint = 0.0
         self.velocity_controller = VelocityController()
+        self.observer = WheelObserver()
+        self.observer_pi_controller = DiscretePIController(0.0, 0.0)
+        self.observer_feedback_enabled = False
+        self.discrete_pi_enabled = False
+        self.logging_enabled = True
 
     def set_gains(self, proportional_gain, integral_gain):
         self.velocity_controller.set_gains(proportional_gain, integral_gain)
+        self.observer_pi_controller = DiscretePIController(
+            proportional_gain,
+            integral_gain
+        )
+
+    def set_observer_feedback(self, enabled):
+        self.observer_feedback_enabled = bool(enabled)
+        if not self.observer_feedback_enabled:
+            self.discrete_pi_enabled = False
+
+    def set_discrete_pi(self, enabled):
+        self.discrete_pi_enabled = bool(enabled)
+        if self.discrete_pi_enabled:
+            self.observer_feedback_enabled = True
+
+    def set_logging_enabled(self, enabled):
+        self.logging_enabled = bool(enabled)
 
     def start(self, velocity_setpoint, continuous=False):
         self.velocity_controller.reset()
         self.wheel_encoder.zero()
+        self.observer.reset(self.wheel_encoder.get_position())
+        self.observer_pi_controller.reset()
         self.start_time = time.ticks_us()
         self.set_setpoint(velocity_setpoint)
         self.input_voltage = 0.0
@@ -193,6 +227,7 @@ class MotorControlTask:
 
     def stop(self):
         self.velocity_controller.reset()
+        self.observer_pi_controller.reset()
         self.motor_driver.set_effort(0)
         self.motor_driver.disable()
         self.running = False
@@ -208,35 +243,50 @@ class MotorControlTask:
             self.wheel_encoder.update()
             position = self.wheel_encoder.get_position()
             velocity = self.wheel_encoder.get_velocity()
+            estimated_velocity = self.observer.estimated_velocity()
             elapsed_time = time.ticks_diff(time.ticks_us(), self.start_time) / 1_000_000
 
-            self.input_voltage = self.velocity_controller.update(
-                self.velocity_setpoint,
-                velocity,
-                self.wheel_encoder.elapsed_time
-            )
-            
-            """
-            self.input_voltage = self.velocity_controller.discrete_update(
-                self.velocity_setpoint,
-                velocity
+            feedback_velocity = velocity
+            if self.observer_feedback_enabled:
+                feedback_velocity = estimated_velocity
+
+            if self.discrete_pi_enabled:
+                self.input_voltage = self.observer_pi_controller.update(
+                    self.velocity_setpoint,
+                    feedback_velocity
                 )
-            """
-            
+            else:
+                self.input_voltage = self.velocity_controller.update(
+                    self.velocity_setpoint,
+                    feedback_velocity,
+                    self.wheel_encoder.elapsed_time
+                )
 
-            effort = 100 * self.input_voltage / 7.2
+            # self.input_voltage = self.velocity_controller.discrete_update(
+            #     self.velocity_setpoint,
+            #     velocity
+            # )
+
+            effort = 100 * self.input_voltage / BATTERY_VOLTAGE_REFERENCE_V
+            limited_voltage = duty_to_limited_voltage(effort)
+            effort = 100 * limited_voltage / BATTERY_VOLTAGE_REFERENCE_V
+            self.input_voltage = limited_voltage
             self.motor_driver.set_effort(effort)
+            self.observer.update(limited_voltage, position)
 
-            if self.sample_index < len(self.log_time):
+            if self.logging_enabled and self.sample_index < len(self.log_time):
                 self.log_time[self.sample_index] = elapsed_time
                 self.log_position[self.sample_index] = position
                 self.log_velocity[self.sample_index] = velocity
                 self.log_voltage[self.sample_index] = self.input_voltage
                 self.log_setpoint[self.sample_index] = self.velocity_setpoint
+                if self.log_estimated_velocity is not None:
+                    self.log_estimated_velocity[self.sample_index] = estimated_velocity
                 self.sample_index += 1
 
             if not self.continuous and \
-                    (elapsed_time >= self.test_duration or self.sample_index >= len(self.log_time)):
+                    (elapsed_time >= self.test_duration or \
+                    (self.logging_enabled and self.sample_index >= len(self.log_time))):
                 self.stop()
 
             yield
