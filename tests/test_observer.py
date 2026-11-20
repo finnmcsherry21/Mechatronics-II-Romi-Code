@@ -108,6 +108,20 @@ class ObserverTests(unittest.TestCase):
         self.assertAlmostEqual(observer.estimated_position(), 0.145814106027583)
         self.assertAlmostEqual(observer.estimated_disturbance(), 23.280899653008020)
 
+    def test_observer_matrix_tracks_a_20_ms_position_ramp(self):
+        observer = self.observer_module.WheelObserver()
+        observer.reset(0.0)
+        velocity_rad_s = 2.0
+        sample_period_s = 0.020
+        position_rad = 0.0
+
+        for _ in range(300):
+            position_rad += velocity_rad_s * sample_period_s
+            observer.update(0.0, position_rad)
+
+        self.assertAlmostEqual(
+            observer.estimated_velocity(), velocity_rad_s, places=3)
+
     def test_observers_keep_independent_state(self):
         left_observer = self.observer_module.WheelObserver()
         right_observer = self.observer_module.WheelObserver()
@@ -138,6 +152,9 @@ class ObserverMotorTaskTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
+        ulab = types.ModuleType("ulab")
+        ulab.numpy = FakeNumpy()
+        sys.modules["ulab"] = ulab
         pyb = types.ModuleType("pyb")
         pyb.Pin = object
         pyb.Timer = object
@@ -166,8 +183,10 @@ class ObserverMotorTaskTests(unittest.TestCase):
 
         motor_task.set_observer_feedback(True)
         self.assertTrue(motor_task.observer_feedback_enabled)
+        self.assertFalse(motor_task.discrete_pi_enabled)
         motor_task.set_discrete_pi(True)
         self.assertTrue(motor_task.discrete_pi_enabled)
+        self.assertFalse(motor_task.observer_feedback_enabled)
 
         motor_task.set_logging_enabled(False)
         motor_task.start(5.0)

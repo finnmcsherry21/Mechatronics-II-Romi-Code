@@ -30,7 +30,7 @@
 
 import micropython
 import utime
-
+import gc
 
 class RunningStatistics:
 
@@ -361,6 +361,7 @@ class TaskList:
 
     # Create diagnostic text showing task profiler data.
     def profile(self):
+        gc.collect()
         ret_str = _PROF_HEADER
         for pri in self.pri_list:
             for task in pri[2:]:

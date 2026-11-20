@@ -182,27 +182,27 @@ class MotorControlTask:
         self.velocity_setpoint = 0.0
         self.velocity_controller = VelocityController()
         self.observer = WheelObserver()
-        self.observer_pi_controller = DiscretePIController(0.0, 0.0)
+        self.discrete_pi_controller = DiscretePIController(0.0, 0.0)
         self.observer_feedback_enabled = False
         self.discrete_pi_enabled = False
         self.logging_enabled = True
 
     def set_gains(self, proportional_gain, integral_gain):
         self.velocity_controller.set_gains(proportional_gain, integral_gain)
-        self.observer_pi_controller = DiscretePIController(
+        self.discrete_pi_controller = DiscretePIController(
             proportional_gain,
             integral_gain
         )
 
     def set_observer_feedback(self, enabled):
         self.observer_feedback_enabled = bool(enabled)
-        if not self.observer_feedback_enabled:
+        if self.observer_feedback_enabled:
             self.discrete_pi_enabled = False
 
     def set_discrete_pi(self, enabled):
         self.discrete_pi_enabled = bool(enabled)
         if self.discrete_pi_enabled:
-            self.observer_feedback_enabled = True
+            self.observer_feedback_enabled = False
 
     def set_logging_enabled(self, enabled):
         self.logging_enabled = bool(enabled)
@@ -211,7 +211,7 @@ class MotorControlTask:
         self.velocity_controller.reset()
         self.wheel_encoder.zero()
         self.observer.reset(self.wheel_encoder.get_position())
-        self.observer_pi_controller.reset()
+        self.discrete_pi_controller.reset()
         self.start_time = time.ticks_us()
         self.set_setpoint(velocity_setpoint)
         self.input_voltage = 0.0
@@ -227,7 +227,7 @@ class MotorControlTask:
 
     def stop(self):
         self.velocity_controller.reset()
-        self.observer_pi_controller.reset()
+        self.discrete_pi_controller.reset()
         self.motor_driver.set_effort(0)
         self.motor_driver.disable()
         self.running = False
@@ -251,7 +251,7 @@ class MotorControlTask:
                 feedback_velocity = estimated_velocity
 
             if self.discrete_pi_enabled:
-                self.input_voltage = self.observer_pi_controller.update(
+                self.input_voltage = self.discrete_pi_controller.update(
                     self.velocity_setpoint,
                     feedback_velocity
                 )

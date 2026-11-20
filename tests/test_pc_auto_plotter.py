@@ -107,8 +107,19 @@ class AutoPlotterTests(unittest.TestCase):
 
         expected_setup = [
             b"k",
-            b"0.35\r", b"0.45\r", b"0.25\r", b"0.05\r",
-            b"v", b"15\r",
+            *[
+                (str(value) + self.plotter.NUMERIC_LINE_ENDING).encode("utf-8")
+                for value in (
+                    self.plotter.VELOCITY_KP,
+                    self.plotter.VELOCITY_KI,
+                    self.plotter.LINE_KP,
+                    self.plotter.LINE_KI,
+                )
+            ],
+            b"v",
+            (str(self.plotter.VELOCITY) +
+             self.plotter.NUMERIC_LINE_ENDING).encode("utf-8"),
+            self.plotter.CONTROL_MODE.encode("ascii"),
         ]
         self.assertEqual(serial_port.writes, expected_setup + [b"l"] + expected_setup + [b"r"])
         self.assertEqual(save_plot.call_args_list[0].args[0], "left")
@@ -125,8 +136,19 @@ class AutoPlotterTests(unittest.TestCase):
 
         expected_setup = [
             b"k",
-            b"0.35\r", b"0.45\r", b"0.25\r", b"0.05\r",
-            b"v", b"15\r",
+            *[
+                (str(value) + self.plotter.NUMERIC_LINE_ENDING).encode("utf-8")
+                for value in (
+                    self.plotter.VELOCITY_KP,
+                    self.plotter.VELOCITY_KI,
+                    self.plotter.LINE_KP,
+                    self.plotter.LINE_KI,
+                )
+            ],
+            b"v",
+            (str(self.plotter.VELOCITY) +
+             self.plotter.NUMERIC_LINE_ENDING).encode("utf-8"),
+            self.plotter.CONTROL_MODE.encode("ascii"),
         ]
         self.assertEqual(
             serial_port.writes,

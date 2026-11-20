@@ -4,7 +4,7 @@ from time import monotonic
 
 from matplotlib import pyplot
 from serial import Serial, SerialException
-
+# from NEWobserver import WheelObserver
 
 SERIAL_PORT = "COM10"
 BAUDRATE = 115200
@@ -12,11 +12,17 @@ SERIAL_TIMEOUT = 0.25
 MOTOR_COMMANDS = ("l", "r")
 RUN_STRAIGHT_DRIVE = True
 STRAIGHT_DRIVE_DURATION = 5.0
+CONTROL_MODE = "b"
+CONTROL_MODE_LABELS = {
+    "b": "B: encoder feedback / original PI",
+    "o": "O: observer feedback / original PI",
+    "p": "P: encoder feedback / discrete PI",
+}
 VELOCITY = 15
-VELOCITY_KP = 0.35
-VELOCITY_KI = 0.45
-LINE_KP = 0.25
-LINE_KI = 0.05
+VELOCITY_KP = 0.1875
+VELOCITY_KI = 3.75
+LINE_KP = 0
+LINE_KI = 0
 NUMERIC_LINE_ENDING = "\r"
 END_MARKER = "End of data"
 EXPECTED_HEADERS = (
@@ -132,6 +138,8 @@ def save_response_plot(
         motor_name, headers, columns, output_directory=".", run_number=1):
     """Save a velocity/voltage plot and return its path."""
     validate_dataset(headers, columns)
+    
+    
     figure, axes = pyplot.subplots(2, 1, sharex=True)
 
     axes[0].plot(columns[0], columns[2], label=headers[2])
@@ -146,7 +154,8 @@ def save_response_plot(
     axes[1].set_ylabel(headers[4])
     axes[1].grid(True)
 
-    figure.suptitle("{} Motor Response".format(motor_name.title()))
+    figure.suptitle("{} Motor Response - {}".format(
+        motor_name.title(), CONTROL_MODE_LABELS[CONTROL_MODE]))
     figure.tight_layout()
     filename = Path(output_directory) / "{}_motor_response_{}.png".format(
         motor_name, run_number)
@@ -157,6 +166,9 @@ def save_response_plot(
 
 
 def send_setup(serial_port):
+    if CONTROL_MODE not in CONTROL_MODE_LABELS:
+        raise ValueError("CONTROL_MODE must be 'b', 'o', or 'p'.")
+
     serial_port.write(b"k")
     for value in (VELOCITY_KP, VELOCITY_KI, LINE_KP, LINE_KI):
         serial_port.write((str(value) + NUMERIC_LINE_ENDING).encode("utf-8"))
@@ -164,6 +176,8 @@ def send_setup(serial_port):
 
     serial_port.write(b"v")
     serial_port.write((str(VELOCITY) + NUMERIC_LINE_ENDING).encode("utf-8"))
+    
+    serial_port.write(CONTROL_MODE.encode("ascii"))
 
 
 def run_motor_tests(serial_port, run_number=None):

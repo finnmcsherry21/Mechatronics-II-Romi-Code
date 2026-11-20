@@ -81,7 +81,7 @@ class TaskUser:
         print("| u/U | Drive straight for a set time                                          |")
         print("| b/B | Use encoder velocity feedback with the original controller             |")
         print("| o/O | Use observer velocity feedback with the original controller            |")
-        print("| p/P | Use observer velocity feedback with the discrete PI controller         |")
+        print("| p/P | Use encoder velocity feedback with the discrete PI controller          |")
         print("| e/E | Stop driving and return to menu                                        |")
         print("+-----+------------------------------------------------------------------------+")
 
@@ -349,6 +349,8 @@ class TaskUser:
         if mode == "baseline":
             self.left_motor_task.set_observer_feedback(False)
             self.right_motor_task.set_observer_feedback(False)
+            self.left_motor_task.set_discrete_pi(False)
+            self.right_motor_task.set_discrete_pi(False)
             print("Using encoder velocity feedback with the original controller.")
 
         elif mode == "observer":
@@ -359,9 +361,11 @@ class TaskUser:
             print("Using observer velocity feedback with the original controller.")
 
         elif mode == "observer_pi":
+            self.left_motor_task.set_observer_feedback(False)
+            self.right_motor_task.set_observer_feedback(False)
             self.left_motor_task.set_discrete_pi(True)
             self.right_motor_task.set_discrete_pi(True)
-            print("Using observer velocity feedback with the discrete PI controller.")
+            print("Using encoder velocity feedback with the discrete PI controller.")
 
     def update_menu(self):
         command = self.read_command()

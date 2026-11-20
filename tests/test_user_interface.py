@@ -117,13 +117,13 @@ class FakeMotorTask:
 
     def set_observer_feedback(self, enabled):
         self.observer_feedback_enabled = enabled
-        if not enabled:
+        if enabled:
             self.discrete_pi_enabled = False
 
     def set_discrete_pi(self, enabled):
         self.discrete_pi_enabled = enabled
         if enabled:
-            self.observer_feedback_enabled = True
+            self.observer_feedback_enabled = False
 
     def set_logging_enabled(self, enabled):
         self.logging_enabled = enabled
@@ -409,6 +409,8 @@ class UserInterfaceTests(unittest.TestCase):
         self.assertFalse(self.left_motor_task.discrete_pi_enabled)
 
         self.press("p")
+        self.assertFalse(self.left_motor_task.observer_feedback_enabled)
+        self.assertFalse(self.right_motor_task.observer_feedback_enabled)
         self.assertTrue(self.left_motor_task.discrete_pi_enabled)
         self.assertTrue(self.right_motor_task.discrete_pi_enabled)
 

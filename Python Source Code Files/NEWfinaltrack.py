@@ -29,6 +29,17 @@ States:
 19. Rotate (720 degrees CW)
 20. End
 
+
+Rotate:
+1. Rotate about Romi's center
+2. Rotate about a wheel (left or right)
+
+Stopping conditions:
+1. Stop if all black
+2. Stop if all white
+
+Zero header at the very start of the track
+
 """
 
 
@@ -83,7 +94,7 @@ class FinalTrack:
             
             if self.state == 1:
                 # Line follow (until _ meters)
-                
+                # Zero header at the very start of the track
                 
                 pass
             
