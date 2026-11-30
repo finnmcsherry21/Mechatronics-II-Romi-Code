@@ -75,10 +75,169 @@ class MissionRobot:
         self.state = "done"
         self.log("Mission finished: " + message)
 
+    # ---- heading and sensing (robot-side) --------------------------------
+    def zero_heading(self):
+        """Remember the current BNO055 heading as 0 (the start direction, facing right)."""
+        self._heading_zero = self.imu_sensor.euler()[0]
+
+    def heading(self):
+        """Clockwise heading in radians since zero_heading(), wrapped to -pi..pi.
+
+        0 = right (+x), 90 deg = down the page, 180 = left, -90 = up the page.
+        """
+        return _wrap(self.imu_sensor.euler()[0] - getattr(self, "_heading_zero", 0.0))
+
+    def heading_error(self, target_deg):
+        """Clockwise turn (rad) still needed to face *target_deg*."""
+        return _wrap(math.radians(target_deg) - self.heading())
+
+    def tape_strength(self):
+        """Darkest normalized line-sensor reading (0 white .. 1 black tape).
+
+        Thin printed lines (the 1 mm garage grid) only reach about 0.25, so a
+        threshold of 0.5 separates real tape from the grid.
+        """
+        if not self.line_sensor_array.emitters_enabled:
+            self.line_sensor_array.enable_emitters()
+        values = self.line_sensor_array.normalize_values(self.line_sensor_array.read_sensors())
+        return 0.0 if values is None else max(values)
+
+    def tape_ahead(self, strength=0.6, max_offset=2.5):
+        """True if tape is under the middle of the bar (centroid within *max_offset* sensors)."""
+        if not self.line_sensor_array.emitters_enabled:
+            self.line_sensor_array.enable_emitters()
+        sensors = self.line_sensor_array
+        values = sensors.normalize_values(sensors.read_sensors())
+        if values is None or max(values) < strength:
+            return False
+        centroid = sensors.find_centroid(values)
+        return centroid is not None and abs(centroid - sensors.center_sensor) <= max_offset
+
+    def black_count(self, threshold=0.5):
+        """How many of the 13 sensors see tape (normalized reading above *threshold*)."""
+        if not self.line_sensor_array.emitters_enabled:
+            self.line_sensor_array.enable_emitters()
+        values = self.line_sensor_array.normalize_values(self.line_sensor_array.read_sensors())
+        return 0 if values is None else sum(1 for v in values if v > threshold)
+
+    # ---- motion primitives (robot-side) ----------------------------------
+    def tight_line_step(self, speed, kp, max_ratio=1.2):
+        """One update of a line follower that can turn harder than LineController.
+
+        LineController limits its correction to 0.5 * speed, which caps the
+        turn radius at about 14 cm. This uses the same centroid from
+        LineSensorArray but allows up to *max_ratio* * speed, and keeps
+        turning toward the last known line position if the line is lost.
+        Returns the darkest normalized reading (same meaning as tape_strength).
+        """
+        self.line_controller.disable()
+        sensors = self.line_sensor_array
+        if not sensors.emitters_enabled:
+            sensors.enable_emitters()
+        values = sensors.normalize_values(sensors.read_sensors())
+        if values is None:
+            return 0.0
+        centroid = sensors.find_centroid(values)
+        if centroid is not None:
+            self._tight_error = centroid - sensors.center_sensor
+        error = getattr(self, "_tight_error", 0.0)
+        turn = _clamp(kp * error, max_ratio * abs(speed))
+        self.drive(speed + turn, speed - turn)
+        return max(values)
+
+    def follow_line(self, speed):
+        """Start or resume line following without restarting running motors."""
+        if self.left_motor_task.running and self.right_motor_task.running:
+            self.line_controller.enable(speed)
+        else:
+            self.start_line_following(speed)
+
+    def halt(self, settle_s=0.25):
+        """Stop line following, command 0 rad/s, and let the robot settle."""
+        self.line_controller.disable()
+        self.drive(0.0, 0.0)
+        yield from self.wait(settle_s)
+
+    def drive_straight(self, distance, speed, heading_deg, heading_gain=6.0, until=None):
+        """Drive *distance* m (negative = reverse) while holding an IMU heading."""
+        self.line_controller.disable()
+        start = self.distance()
+        direction = 1.0 if distance >= 0 else -1.0
+        limit = 0.5 * abs(speed)
+        while direction * (self.distance() - start) < abs(distance):
+            turn = _clamp(heading_gain * self.heading_error(heading_deg), limit)
+            forward = direction * abs(speed)
+            self.drive(forward + turn, forward - turn)
+            yield
+            if until is not None and until():
+                break
+
+    def rotate_to(self, heading_deg, max_speed=4.0, min_speed=1.2, gain=8.0, tolerance_deg=1.0):
+        """Spin in place (wheels opposite) to an IMU heading."""
+        self.line_controller.disable()
+        settled = 0
+        while settled < 5:
+            error = self.heading_error(heading_deg)
+            if abs(error) < math.radians(tolerance_deg):
+                settled += 1
+                self.drive(0.0, 0.0)
+            else:
+                settled = 0
+                spin = _clamp(gain * error, max_speed)
+                if abs(spin) < min_speed:
+                    spin = math.copysign(min_speed, spin)
+                self.drive(spin, -spin)          # positive spin = clockwise
+            yield
+
+    def reverse_arc(self, radius, speed, end_heading_deg, center_on_left=True):
+        """Back up along an arc of *radius* m until the IMU heading reaches *end_heading_deg*."""
+        self.line_controller.disable()
+        half_track = self._sim.config["ROBOT"]["track_width"] / 2.0
+        inner = -abs(speed) * (radius - half_track) / radius
+        outer = -abs(speed) * (radius + half_track) / radius
+        left, right = (inner, outer) if center_on_left else (outer, inner)
+        start_sign = math.copysign(1.0, self.heading_error(end_heading_deg))
+        while True:
+            error = self.heading_error(end_heading_deg)
+            if abs(error) < math.radians(1.0) or math.copysign(1.0, error) != start_sign:
+                break
+            self.drive(left, right)
+            yield
+
+    def approach_wall(self, stop_distance, speed, heading_deg, slow_zone=0.15,
+                      min_speed=1.5, heading_gain=6.0):
+        """Drive toward a wall, slowing down, until the ultrasonic reads *stop_distance* m."""
+        self.line_controller.disable()
+        while True:
+            reading = self.ultrasonic.distance_m()
+            if reading is not None and reading <= stop_distance:
+                break
+            if reading is None:
+                forward = speed
+            else:
+                forward = max(min_speed, min(speed, speed * (reading - stop_distance) / slow_zone))
+            turn = _clamp(heading_gain * self.heading_error(heading_deg), 0.5 * forward)
+            self.drive(forward + turn, forward - turn)
+            yield
+        self.result["ultrasonic_at_stop_m"] = reading
+
+    def abort(self, message):
+        self.stop()
+        self.finish("FAILED: " + message)
+        yield from _idle_forever()
+
     # ---- ground truth for reporting only (does not exist on the robot) -----
     def true_pose(self):
         p = self._sim.physics
         return p.x, p.y, p.theta
+
+
+def _wrap(angle):
+    return (angle + math.pi) % (2 * math.pi) - math.pi
+
+
+def _clamp(value, limit):
+    return max(-limit, min(limit, value))
 
 
 def _idle_forever():
@@ -208,7 +367,153 @@ def final_track(robot):
         yield
 
 
+def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
+               garage_entry=0.17, wall_stop=0.05, cross_follow=0.08, sensor_forward=0.075,
+               cup_push=0.38, cup_speed=5.0, cp3_distance=0.10, loop_turn_deg=355.0,
+               gap_max=0.3, wave_speed=6.0, wave_kp=2.0, wave_with_line_controller=False,
+               cusp_back=0.05, reverse_speed=5.0,
+               spur_radius=0.2, final_back=0.10):
+    """The whole course, starting at CP0 facing right.
+
+    Headings are clockwise degrees from the start direction:
+    0 = right, 90 = down, 180 = left, -90 = up.
+    """
+    lc = robot.line_controller
+    robot.zero_heading()
+
+    robot.state = "1 follow top lane"
+    robot.start_line_following(speed)
+    start = robot.distance()
+    while robot.distance() - start < lane_before:
+        yield
+
+    robot.state = "2 lane switch right"
+    lc.lane_switch_controller.yaw_rate_gain = lane_yaw_gain
+    if not lc.request_lane_switch(-1):
+        yield from robot.abort("lane switch request refused")
+    while lc.lane_switch_active:
+        yield
+    if not lc.enabled:
+        yield from robot.abort("lane switch did not reach the lower lane")
+
+    robot.state = "3 follow to the garage"
+    lost = 0
+    while True:
+        yield
+        if not lc.enabled:
+            yield from robot.abort("line controller stopped before the garage")
+        if math.degrees(robot.heading()) > 60:          # on the arc heading down
+            lost = lost + 1 if robot.tape_strength() < 0.5 else 0
+            if lost >= 2:
+                break
+
+    robot.state = "4 drive into garage"
+    yield from robot.drive_straight(garage_entry, slow, 90)
+    yield from robot.halt()
+    robot.state = "5 turn toward wall"
+    yield from robot.rotate_to(180)
+
+    robot.state = "6 ultrasonic approach"
+    yield from robot.approach_wall(wall_stop, slow, 180)
+    yield from robot.halt()
+    x, _, _ = robot.true_pose()
+    robot.result["wall_gap_mm"] = round((x - robot._sim.config["ROBOT"]["body_radius"] - 1.6625) * 1000, 1)
+
+    robot.state = "7 turn down"
+    yield from robot.rotate_to(90)
+    robot.state = "8 follow down to the cross"
+    robot.follow_line(slow)
+    start = robot.distance()
+    while robot.distance() - start < cross_follow:
+        yield
+        if not lc.enabled:
+            yield from robot.abort("line controller stopped on the vertical line")
+    # Finish on heading hold so the solid-black stop in LineSensorArray does
+    # not fire. When the whole bar sees the cross line, the bar is on it;
+    # then roll the axle forward onto it.
+    yield from robot.drive_straight(0.4, slow * 0.6, 90, until=lambda: robot.black_count() >= 11)
+    yield from robot.drive_straight(sensor_forward, slow * 0.6, 90)
+    yield from robot.halt()
+
+    robot.state = "9 turn right, push cup"
+    yield from robot.rotate_to(0)
+    yield from robot.drive_straight(cup_push, cup_speed, 0)
+    yield from robot.halt()
+    robot.state = "10 back up to the cross"
+    yield from robot.drive_straight(-cup_push, cup_speed, 0)
+    yield from robot.halt()
+    yield from robot.rotate_to(90)
+
+    robot.state = "11 follow down to CP3"
+    robot.follow_line(slow)
+    start = robot.distance()
+    while robot.distance() - start < cp3_distance:
+        yield
+    yield from robot.halt()
+    yield from robot.rotate_to(180)
+
+    robot.state = "12 bottom line + one loop"
+    robot.follow_line(speed)
+    turned, previous = 0.0, robot.heading()
+    while turned < math.radians(loop_turn_deg):
+        yield
+        if not lc.enabled:
+            yield from robot.abort("line controller stopped on the loop")
+        heading = robot.heading()
+        turned += _wrap(heading - previous)
+        previous = heading
+    robot.state = "13 cross the gap to CP5"
+    start = robot.distance()
+    yield from robot.drive_straight(
+        gap_max, slow, 180,
+        until=lambda: robot.distance() - start > 0.05 and robot.tape_ahead())
+
+    robot.state = "14 wave and return to CP7"
+    # wave_with_line_controller=True uses your LineController here. Its 50 %
+    # correction limit cannot make the wave's ~8 cm radius peaks.
+    if wave_with_line_controller:
+        robot.follow_line(wave_speed)
+    lost = 0
+    turned, previous = 0.0, robot.heading()
+    while True:
+        yield
+        heading = robot.heading()
+        turned += _wrap(heading - previous)
+        previous = heading
+        if abs(turned) > math.radians(540):
+            yield from robot.abort("spun more than 1.5 turns on the wave/return (picked up the wrong line?)")
+        if wave_with_line_controller:
+            if not lc.enabled:
+                yield from robot.abort("line controller stopped on the wave/return")
+            strength = robot.tape_strength() if abs(math.degrees(robot.heading())) < 30 else 1.0
+        else:
+            strength = robot.tight_line_step(wave_speed, wave_kp)
+        if abs(math.degrees(robot.heading())) < 30:       # final straight, facing right
+            lost = lost + 1 if strength < 0.5 else 0
+            if lost >= 2:
+                break
+    yield from robot.halt()
+
+    robot.state = "15 reverse to the cusp"
+    yield from robot.drive_straight(-cusp_back, reverse_speed, 0)
+    robot.state = "16 reverse up the spur"
+    yield from robot.reverse_arc(spur_radius, reverse_speed, 90, center_on_left=True)
+    robot.state = "17 reverse into the start box"
+    yield from robot.drive_straight(-final_back, reverse_speed, 90)
+    yield from robot.halt()
+    robot.state = "18 face right"
+    yield from robot.rotate_to(0)
+    yield from robot.halt()
+    x, y, th = robot.true_pose()
+    start_x, start_y = robot._sim.config["START_POSES"]["CP0"][:2]
+    robot.finish("back at start: {:.0f} mm from CP0, facing {:.1f} deg".format(
+        math.hypot(x - start_x, y - start_y) * 1000, math.degrees(_wrap(th))),
+        end_error_mm=round(math.hypot(x - start_x, y - start_y) * 1000, 1))
+    yield from _idle_forever()
+
+
 MISSIONS = {
+    "full_track": {"function": full_track, "start": "CP0", "duration": 150.0},
     "straight": {"function": straight, "start": "CP0", "duration": 10.0},
     "line_follow": {"function": line_follow, "start": "CP0", "duration": 15.0},
     "lane_change": {"function": lane_change, "start": "CP0", "duration": 20.0},

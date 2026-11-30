@@ -177,18 +177,21 @@ class Track:
     def on_mat(self, x, y):
         return 0.0 <= x <= self.width and 0.0 <= y <= self.height
 
-    def raycast(self, origin, angles, max_range, max_incidence_rad):
-        """Shortest echo distance over a fan of rays, or None if nothing echoes."""
+    def raycast(self, origin, angles, max_range, max_incidence_rad, extra_circles=()):
+        """Shortest echo distance over a fan of rays, or None if nothing echoes.
+
+        extra_circles: moving round objects such as the cup, as ((x, y), r).
+        """
         ox, oy = origin
         best = None
         for angle in angles:
             dx, dy = math.cos(angle), math.sin(angle)
-            hit = self._ray_hit(ox, oy, dx, dy, max_range, max_incidence_rad)
+            hit = self._ray_hit(ox, oy, dx, dy, max_range, max_incidence_rad, extra_circles)
             if hit is not None and (best is None or hit < best):
                 best = hit
         return best
 
-    def _ray_hit(self, ox, oy, dx, dy, max_range, max_incidence):
+    def _ray_hit(self, ox, oy, dx, dy, max_range, max_incidence, extra_circles=()):
         best = None
         if len(self._edges):
             a = self._edges[:, 0, :]
@@ -206,7 +209,8 @@ class Track:
                 valid &= cos_inc >= math.cos(max_incidence)
                 if np.any(valid):
                     best = float(np.min(t[valid]))
-        for _, (cx, cy), r in self.circles:
+        circles = [(c, r) for _, c, r in self.circles] + list(extra_circles)
+        for (cx, cy), r in circles:
             fx, fy = ox - cx, oy - cy
             b = fx * dx + fy * dy
             c = fx * fx + fy * fy - r * r
@@ -340,8 +344,8 @@ class Track:
         return float(d[i]), str(self._tape_segment_names[i])
 
     # ------------------------------------------------------------------ drawing
-    def draw(self, ax, show_labels=True, alpha=1.0):
-        ax.imshow(1.0 - self.floor, cmap="gray", vmin=0, vmax=1, origin="lower",
+    def draw(self, ax, show_labels=True, alpha=1.0, step=1):
+        ax.imshow(1.0 - self.floor[::step, ::step], cmap="gray", vmin=0, vmax=1, origin="lower",
                   extent=(0, self.width, 0, self.height), interpolation="bilinear",
                   alpha=alpha, zorder=0)
         from matplotlib.patches import Rectangle, Circle

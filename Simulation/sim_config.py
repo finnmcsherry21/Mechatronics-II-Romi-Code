@@ -144,8 +144,19 @@ WIRING = {
 TRACK = {
     "raster_mm": 1.0,           # floor image resolution
     "posts_are_physical": True,  # the black squares at the garage corners
-    "pegs_are_physical": True,   # the 25 mm dots inside dotted rings along the wave
+    "pegs_are_physical": False,  # the 25 mm dots inside dotted rings along the wave
     "peg_radius": 0.025,
+}
+
+
+# The cup the Romi pushes from the dashed circle to the dotted circle.
+# It slides when the chassis touches it (no tipping or spinning).
+CUP = {
+    "enabled": True,
+    "x": 2.025, "y": 0.225,          # starts in the dashed circle
+    "radius": 0.040,                 # 8 cm diameter
+    "target_x": 2.275, "target_y": 0.225,
+    "target_radius": 0.075,          # the dotted circle
 }
 
 
@@ -188,6 +199,7 @@ def build(**overrides):
         "REALISM_PRESETS": copy.deepcopy(REALISM_PRESETS),
         "WIRING": copy.deepcopy(WIRING),
         "TRACK": copy.deepcopy(TRACK),
+        "CUP": copy.deepcopy(CUP),
         "SIM": copy.deepcopy(SIM),
         "START_POSES": copy.deepcopy(START_POSES),
     }

@@ -38,6 +38,7 @@ sample, the robot's printed messages, and a JSON summary to
 | `line_follow` | Line-follows from CP0 until a distance is reached or the line is lost. |
 | `lane_change` | Follows the top lane, calls `request_lane_switch(-1)`, then keeps following. |
 | `course_start` | Your states 1 to 3: follow, lane change right, follow until all white. |
+| `full_track` | The whole course from CP0 facing right: lane switch, garage, ultrasonic wall stop, cup push, one loop, wave, reverse into the start box, face right. |
 | `final_track` | Turns on `ENABLE_FINAL_TRACK` (in memory only), presses the blue button, and lets your `FinalTrack` task drive. |
 
 Missions live in `missions.py`. They only use the objects your robot code
@@ -47,6 +48,34 @@ so a sequence that works in a mission can be moved into `NEWfinaltrack.py`.
 Useful options: `--speed 8`, `--start CP5` or `--start 1.1,0.1,180`,
 `--arg before=0.3`, `--duration 20`, `--realism ideal`, `--seed 4`,
 `--mode observer`, `--zoom`, `--anim-speed 2`, `--save-gif`, `--quiet`.
+
+## Full track and video
+
+```powershell
+python Simulation/run_sim.py --mission full_track --video
+```
+
+This saves a real-time video (`video.gif`, or `video.mp4` if ffmpeg is
+installed) with plots and data in a new `Simulation/output/` folder. Rendering
+the GIF takes a couple of minutes. The mission's distances and speeds are
+arguments of `full_track` in `missions.py` (for example
+`--arg garage_entry=0.17 --arg wall_stop=0.05`). Its moves (`rotate_to`,
+`drive_straight`, `reverse_arc`, `approach_wall`) only use your motor tasks,
+IMU and ultrasonic, so you can copy them into `NEWfinaltrack.py`.
+
+Two things the simulation found:
+- **The wave is too tight for `LineController`.** `update_setpoints` limits
+  the correction to 50% of the speed, so the robot cannot turn tighter than
+  about 14 cm radius. The wave peaks are about 8 cm radius. On the wave,
+  `full_track` uses `tight_line_step`, which uses the same centroid but
+  allows harder steering. Add `--arg wave_with_line_controller=true` to see
+  your controller lose the line there.
+- **The lane switch needs a higher `yaw_rate_gain`.** At 2.0 the robot only
+  reaches about half the target turn rate and runs out of lower lane.
+  `full_track` uses 8 (`lane_yaw_gain`).
+
+The cup is an 8 cm sliding cylinder (`CUP` in `sim_config.py`). The summary
+reports where it ended and whether it is inside the dotted circle.
 
 ## Gains
 
@@ -123,10 +152,9 @@ Every value is in `sim_config.py`.
   your own pin-level driver, set `WIRING["ultrasonic_trig_pin"]` and
   `["ultrasonic_echo_pin"]`. Polling the echo pin and `machine.time_pulse_us`
   both work.
-- **Physical obstacles**: the wall, the eight black garage posts, and the three
-  pegs inside the small dotted rings are treated as solid
-  (`TRACK["posts_are_physical"]`, `["pegs_are_physical"]`). The big
-  dashed/dotted circles are floor markings only.
+- **Physical obstacles**: the wall and the eight black garage posts are solid.
+  The pegs in the small dotted rings are floor markings
+  (`TRACK["pegs_are_physical"] = False`). The cup is the only movable object.
 - **Validation**: compare a sim run against a logged real run, such as a
   motor step response or a straight drive, and adjust `MOTOR` and the realism
   values until they match.

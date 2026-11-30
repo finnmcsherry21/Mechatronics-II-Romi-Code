@@ -328,6 +328,7 @@ class Board:
 
         # Button and ultrasonic trigger state
         self.button_window = None
+        self.moving_circles = []   # e.g. the cup: list of objects with .x, .y, .radius
         self.trigger_time_us = None
 
         self.pyb = make_pyb_module(self)
@@ -480,8 +481,10 @@ class Board:
         x, y, theta = self.ultrasonic_pose()
         half = math.radians(self.robot_cfg["ultrasonic_half_angle_deg"])
         angles = [theta + half * k / 4.0 for k in range(-4, 5)]
+        extra = [((c.x, c.y), c.radius) for c in self.moving_circles]
         distance = self.track.raycast((x, y), angles, self.robot_cfg["ultrasonic_max_range"],
-                                      math.radians(self.robot_cfg["ultrasonic_max_incidence_deg"]))
+                                      math.radians(self.robot_cfg["ultrasonic_max_incidence_deg"]),
+                                      extra)
         if distance is None:
             return None
         if with_noise and self.noise.get("ultrasonic_noise", 0.0):

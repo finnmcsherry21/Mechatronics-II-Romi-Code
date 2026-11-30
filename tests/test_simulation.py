@@ -85,6 +85,16 @@ class SimulationTests(unittest.TestCase):
         self.assertAlmostEqual(-heading_ccw % (2 * math.pi), bno_heading, delta=0.01)
         self.assertGreater(imu.yaw_rate(), 0.0)
 
+    def test_ideal_full_track_returns_to_start_with_cup_in_circle(self):
+        config = sim_config.build(REALISM="ideal")
+        sim = simulator.Simulation("full_track", config=config, echo=False)
+        summary = sim.run()["summary"]
+        self.assertEqual(summary["outcome"], "mission finished")
+        self.assertNotIn("FAILED", summary["mission_result"]["message"])
+        self.assertLess(summary["mission_result"]["end_error_mm"], 40)
+        self.assertLess(abs(summary["final_pose"]["heading_deg"]), 5)
+        self.assertTrue(summary["cup"]["in_target_circle"])
+
     def test_simulation_leaves_robot_code_and_modules_alone(self):
         before = source_hashes()
         saved = {name: sys.modules.get(name) for name in ("pyb", "utime", "time", "gc", "micropython")}

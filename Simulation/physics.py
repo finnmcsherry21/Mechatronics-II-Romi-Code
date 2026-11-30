@@ -109,3 +109,22 @@ class RomiPhysics:
         """Mat coordinates of a point given in the robot frame (x forward, y left)."""
         c, s = math.cos(self.theta), math.sin(self.theta)
         return (self.x + c * forward - s * left, self.y + s * forward + c * left)
+
+
+class Cup:
+    """A cylinder that slides when the round chassis pushes into it."""
+
+    def __init__(self, x, y, radius):
+        self.x = float(x)
+        self.y = float(y)
+        self.radius = float(radius)
+        self.touched = False
+
+    def push_from(self, robot_x, robot_y, robot_radius):
+        dx, dy = self.x - robot_x, self.y - robot_y
+        distance = math.hypot(dx, dy)
+        overlap = robot_radius + self.radius - distance
+        if overlap > 0 and distance > 1e-9:
+            self.x += dx / distance * overlap
+            self.y += dy / distance * overlap
+            self.touched = True

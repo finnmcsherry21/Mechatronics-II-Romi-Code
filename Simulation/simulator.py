@@ -24,7 +24,7 @@ import numpy as np
 
 import sim_config
 from fake_hardware import Board, SimUltrasonic, fake_modules, FAKE_MODULE_NAMES
-from physics import RomiPhysics
+from physics import RomiPhysics, Cup
 from track import get_track
 import missions as mission_library
 
@@ -128,6 +128,10 @@ class Simulation:
             if value is not None and switch is not None:
                 setattr(switch, name, value)
         self.ultrasonic = SimUltrasonic(self.board)
+        cup = cfg["CUP"]
+        self.cup = Cup(cup["x"], cup["y"], cup["radius"]) if cup["enabled"] else None
+        if self.cup is not None:
+            self.board.moving_circles.append(self.cup)
 
         if self.mission_name == "final_track":
             self._prepare_final_track()
@@ -260,6 +264,8 @@ class Simulation:
     # ------------------------------------------------------------------ running
     def _watch(self, dt):
         physics = self.physics
+        if self.cup is not None:
+            self.cup.push_from(physics.x, physics.y, physics.body_radius)
         if physics.blocked_by is None:
             hit = self.track.collision(physics.x, physics.y, physics.body_radius)
             if hit:
@@ -313,6 +319,8 @@ class Simulation:
         sample["mission_state"] = self.mission_robot.state
         ft = ns.get("final_track")
         sample["final_track_state"] = getattr(ft, "state", -1) if ft is not None else -1
+        sample["cup_x"] = self.cup.x if self.cup is not None else float("nan")
+        sample["cup_y"] = self.cup.y if self.cup is not None else float("nan")
         sample["_tape"] = tape
         self.samples.append(sample)
 
@@ -367,7 +375,7 @@ class Simulation:
                 "sim_time_s": float(data["t"][-1]),
                 "distance_m": float(self.physics.distance),
                 "final_pose": {"x": float(data["x"][-1]), "y": float(data["y"][-1]),
-                               "heading_deg": float(math.degrees(data["theta"][-1]))},
+                               "heading_deg": float((math.degrees(data["theta"][-1]) + 180) % 360 - 180)},
                 "line_rms_error_mm": float(np.sqrt(np.mean(data["cross_track"][near] ** 2)) * 1000)
                 if np.any(near) else None,
                 "line_max_error_mm": float(np.max(data["cross_track"][near]) * 1000)
@@ -378,6 +386,12 @@ class Simulation:
                                            np.max(np.abs(data["volt_right"])))),
             })
         summary["collision"] = self.physics.blocked_by
+        if self.cup is not None and self.cup.touched:
+            cup = self.config["CUP"]
+            miss = math.hypot(self.cup.x - cup["target_x"], self.cup.y - cup["target_y"])
+            summary["cup"] = {"x": round(self.cup.x, 4), "y": round(self.cup.y, 4),
+                              "from_target_mm": round(miss * 1000, 1),
+                              "in_target_circle": miss <= cup["target_radius"]}
         return {"summary": summary, "data": data, "events": list(self.board.events),
                 "track": self.track, "config": self.config, "start_pose": self.start_pose}
 

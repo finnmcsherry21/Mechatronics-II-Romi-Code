@@ -66,6 +66,10 @@ def build_parser():
     parser.add_argument("--save", action="store_true",
                         help="save plots, samples.csv, events.txt and summary.json to Simulation/output")
     parser.add_argument("--save-gif", action="store_true", help="also save the animation as a GIF")
+    parser.add_argument("--video", action="store_true",
+                        help="save a real-time video (MP4 if ffmpeg is installed, else GIF)")
+    parser.add_argument("--video-fps", type=int, default=10,
+                        help="frames per second; 10, 20, 25 or 50 keep a GIF exactly real time")
     parser.add_argument("--no-plots", action="store_true")
     parser.add_argument("--quiet", action="store_true", help="hide the robot's print() output")
     return parser
@@ -116,12 +120,12 @@ def main(argv=None):
     print("  (computed in {:.1f} s of real time)".format(time.perf_counter() - started))
 
     folder = None
-    if args.save or args.save_gif:
+    if args.save or args.save_gif or args.video:
         stamp = time.strftime("%Y%m%d-%H%M%S")
         folder = save_result(result, OUTPUT_DIR / "{}_{}".format(stamp, args.mission))
         print("  saved to", folder)
 
-    if args.no_plots and not args.save_gif:
+    if args.no_plots and not (args.save_gif or args.video):
         return result
 
     import matplotlib
@@ -137,6 +141,14 @@ def main(argv=None):
         path_fig.savefig(folder / "path.png", dpi=150, bbox_inches="tight")
         signals_fig.savefig(folder / "signals.png", dpi=150, bbox_inches="tight")
     anim = None
+    if args.video:
+        path, writer = plots.video_writer(folder / "video", args.video_fps)
+        print("  rendering real-time video ({:.0f} s of driving)...".format(result["summary"]["sim_time_s"]))
+        video_fig, _ = plots.animate(result, speed=1.0, zoom=args.zoom, save_path=path,
+                                     fps=args.video_fps, writer=writer, figsize=(12, 4.8), dpi=90,
+                                     progress=True)
+        plt.close(video_fig)
+        print("  video saved to", path)
     if args.animate or args.save_gif:
         gif = folder / "animation.gif" if args.save_gif else None
         _, anim = plots.animate(result, speed=args.anim_speed, zoom=args.zoom, save_path=gif)

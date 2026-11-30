@@ -1,4 +1,60 @@
 
+# =============================================================================
+# PC SIMULATOR COMMANDS (run these on the PC, in a VS Code terminal opened in
+# the Mechatronics-II-Romi-Code folder; they are comments, so the Romi ignores them)
+# =============================================================================
+#
+# Get the latest code before running anything:
+# git pull
+#
+# Install the PC packages the simulator needs (first time only):
+# python -m pip install matplotlib numpy
+#
+# FULL TRACK: start at CP0 facing right, lane switch, garage + ultrasonic wall
+# stop, push the cup, one loop, wave, reverse into the start box, face right.
+# Saves a real-time video (GIF, or MP4 if ffmpeg is installed) plus plots and
+# data to Simulation/output/:
+# python Simulation/run_sim.py --mission full_track --video
+#
+# Same full track, but watch it live in a window instead of saving a video:
+# python Simulation/run_sim.py --mission full_track --animate
+#
+# Full track using your LineController on the wave too (shows its turn limit):
+# python Simulation/run_sim.py --mission full_track --arg wave_with_line_controller=true
+#
+# Simple line follow from CP0, then show the path and signal plots:
+# python Simulation/run_sim.py --mission line_follow
+#
+# States 1-3 of the plan (follow, lane change right, follow until white), animated:
+# python Simulation/run_sim.py --mission course_start --animate
+#
+# Lane change only; save plots, data and an animated GIF to Simulation/output/:
+# python Simulation/run_sim.py --mission lane_change --save-gif
+#
+# Drive straight with no line to see drift from motor/wheel mismatch:
+# python Simulation/run_sim.py --mission straight
+#
+# Try your own gains (velocity Kp, velocity Ki, line Kp, line Ki):
+# python Simulation/run_sim.py --mission course_start --gains 0.2 4 1.5 0.1
+#
+# Use the gains saved on the Romi (copy NEWoptimal_gains.json to the PC first):
+# python Simulation/run_sim.py --mission full_track --gains-file NEWoptimal_gains.json
+#
+# Perfect robot with no noise or mismatch, for comparison:
+# python Simulation/run_sim.py --mission full_track --realism ideal
+#
+# Compare several values of a setting and rank them:
+# python Simulation/sweep.py --mission lane_change --param yaw_rate_gain 2 4 8
+#
+# Check that the full track still works with 5 different random robots:
+# python Simulation/sweep.py --mission full_track --param speed 10 --trials 5
+#
+# List every simulator option:
+# python Simulation/run_sim.py --help
+#
+# Default gains, robot measurements and realism live in Simulation/sim_config.py.
+# =============================================================================
+
 # Push changes to GitHub from the project folder:
 #
 # git add .

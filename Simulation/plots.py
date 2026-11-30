@@ -1,6 +1,7 @@
 """Plots and animation for simulator results."""
 
 import math
+from pathlib import Path
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -46,6 +47,7 @@ def plot_path(result, ax=None, zoom=False, title=None, footprint_every_s=1.0):
     cbar.set_label("time (s)")
     ax.plot(data["bar_x"], data["bar_y"], color="tab:cyan", lw=0.8, alpha=0.8, zorder=6,
             label="sensor bar centre")
+    _draw_cup(ax, result)
 
     step = max(1, int(round(footprint_every_s / cfg["SIM"]["record_period_s"])))
     for i in range(0, len(data["t"]), step):
@@ -166,13 +168,46 @@ def plot_overlay(results, labels, ax=None, zoom=True, title="Parameter sweep"):
     return ax
 
 
-def animate(result, speed=1.0, zoom=False, save_path=None, fps=25):
-    """Play the run back. speed=2 plays twice as fast as real time."""
+def _draw_cup(ax, result):
+    data, cfg = result["data"], result["config"]
+    cup = cfg.get("CUP", {})
+    if not cup.get("enabled") or "cup_x" not in data:
+        return
+    ax.add_patch(Circle((cup["target_x"], cup["target_y"]), cup["target_radius"], fill=False,
+                        ec="tab:green", lw=1.2, ls=":", zorder=4))
+    moved = np.hypot(data["cup_x"] - data["cup_x"][0], data["cup_y"] - data["cup_y"][0]) > 1e-4
+    if np.any(moved):
+        ax.plot(data["cup_x"], data["cup_y"], color="tab:brown", lw=1, zorder=6)
+    ax.add_patch(Circle((data["cup_x"][-1], data["cup_y"][-1]), cup["radius"], fc="tab:brown",
+                        ec="black", alpha=0.7, zorder=7, label="cup"))
+
+
+def video_writer(path_without_suffix, fps):
+    """MP4 if ffmpeg is installed, otherwise an animated GIF. Returns (path, writer)."""
+    from matplotlib.animation import FFMpegWriter, PillowWriter
+    # GIF frame times are whole centiseconds, so keep 1000/fps a multiple of
+    # 10 ms (10, 20, 25, 50 fps) or playback will not be real time.
+    if FFMpegWriter.isAvailable():
+        return Path(str(path_without_suffix) + ".mp4"), FFMpegWriter(fps=fps, bitrate=2500)
+    return Path(str(path_without_suffix) + ".gif"), PillowWriter(fps=fps)
+
+
+def animate(result, speed=1.0, zoom=False, save_path=None, fps=25, writer=None,
+            figsize=(14, 6), dpi=100, progress=False):
+    """Play the run back. speed=1 is real time, 2 is twice as fast."""
     from matplotlib.animation import FuncAnimation, PillowWriter
 
     data, track, cfg = result["data"], result["track"], result["config"]
-    fig, ax = plt.subplots(figsize=(14, 6))
-    track.draw(ax)
+    fig, ax = plt.subplots(figsize=figsize, dpi=dpi)
+    track.draw(ax, step=2)
+    cup_cfg = cfg.get("CUP", {})
+    cup = None
+    if cup_cfg.get("enabled") and "cup_x" in data:
+        ax.add_patch(Circle((cup_cfg["target_x"], cup_cfg["target_y"]), cup_cfg["target_radius"],
+                            fill=False, ec="tab:green", lw=1.2, ls=":", zorder=4))
+        cup = Circle((data["cup_x"][0], data["cup_y"][0]), cup_cfg["radius"], fc="tab:brown",
+                     ec="black", alpha=0.8, zorder=7)
+        ax.add_patch(cup)
     if zoom:
         xlim, ylim = _zoom_limits(data, track)
         ax.set_xlim(*xlim)
@@ -185,8 +220,8 @@ def animate(result, speed=1.0, zoom=False, save_path=None, fps=25):
     bar, = ax.plot([], [], color="tab:red", lw=3, zorder=8)
     cone = Polygon([[0, 0]] * 3, closed=True, fc="tab:cyan", alpha=0.15, ec=None, zorder=5)
     ax.add_patch(cone)
-    label = ax.text(0.01, 0.97, "", transform=ax.transAxes, va="top", fontsize=9,
-                    bbox=dict(fc="white", alpha=0.8, ec="none"), zorder=9)
+    label = ax.text(0.0, 1.02, "", transform=ax.transAxes, va="bottom", fontsize=9, zorder=9)
+    fig.subplots_adjust(left=0.06, right=0.99, bottom=0.11, top=0.86)
 
     period = cfg["SIM"]["record_period_s"]
     stride = max(1, int(round(speed / (fps * period))))
@@ -210,9 +245,16 @@ def animate(result, speed=1.0, zoom=False, save_path=None, fps=25):
         label.set_text("t = {:5.2f} s   v = {:4.2f} m/s   ultrasonic = {}\n{}".format(
             data["t"][i], data["v"][i], "{:.0f} mm".format(u * 1000) if np.isfinite(u) else "no echo",
             data["mission_state"][i]))
+        if cup is not None:
+            cup.center = (data["cup_x"][i], data["cup_y"][i])
         return trail, body, nose, bar, cone, label
 
     anim = FuncAnimation(fig, update, frames=frames, interval=1000 / fps, blit=False, repeat=False)
     if save_path:
-        anim.save(save_path, writer=PillowWriter(fps=fps))
+        callback = None
+        if progress:
+            def callback(done, total):
+                if done % 150 == 0 or done == total - 1:
+                    print("  video frame {}/{}".format(done + 1, total))
+        anim.save(save_path, writer=writer or PillowWriter(fps=fps), progress_callback=callback)
     return fig, anim
