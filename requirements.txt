@@ -2,3 +2,4 @@
 matplotlib
 pyserial
 vpython
+numpy  # Simulation/ (also installed with matplotlib)

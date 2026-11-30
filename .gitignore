@@ -8,3 +8,6 @@ __pycache__/
 *_motor.png
 *_velocity.png
 *_voltage.png
+
+# Simulator output (plots, CSV logs, GIFs)
+Simulation/output/

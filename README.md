@@ -96,3 +96,8 @@ forced low on every stop and scheduler exit.
 
 `NEWcotask.py` retains its GPLv3 attribution from the course scheduler source.
 Review that file's header before selecting a repository-wide license.
+
+## Simulator
+
+To predict a run before testing on the robot, see [Simulation/README.md](Simulation/README.md).
+For example: `python Simulation/run_sim.py --mission course_start --animate`.

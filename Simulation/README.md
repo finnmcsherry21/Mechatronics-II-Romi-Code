@@ -1,0 +1,140 @@
+# Romi simulator
+
+Predict what the Romi will do on the game track before you test it on the
+real robot. The simulator runs **your real code**, the same `main.py`,
+controllers, gains, lane-switch logic and `FinalTrack` state machine, against
+a physics model of the robot and the track from `game-track.pdf`.
+
+This folder runs on the PC only. Never upload it to the Romi. Nothing in
+`Python Source Code Files/` is changed by the simulator.
+
+## Quick start
+
+From the repository folder:
+
+```powershell
+python Simulation/run_sim.py --mission line_follow
+```
+
+```powershell
+python Simulation/run_sim.py --mission course_start --animate
+```
+
+```powershell
+python Simulation/sweep.py --mission lane_change --param yaw_rate_gain 2 4 8
+```
+
+Each run prints a summary and opens two windows. One shows the path over the
+track. The other shows wheel speeds, motor voltages, line error, heading, and
+what each of the 13 line sensors saw. Add `--save` to write plots, a CSV of every
+sample, the robot's printed messages, and a JSON summary to
+`Simulation/output/` (git ignores this folder).
+
+## Missions
+
+| Mission | What it does |
+| --- | --- |
+| `straight` | Both wheels at one setpoint, no line. Shows drift from motor and wheel mismatch. |
+| `line_follow` | Line-follows from CP0 until a distance is reached or the line is lost. |
+| `lane_change` | Follows the top lane, calls `request_lane_switch(-1)`, then keeps following. |
+| `course_start` | Your states 1 to 3: follow, lane change right, follow until all white. |
+| `final_track` | Turns on `ENABLE_FINAL_TRACK` (in memory only), presses the blue button, and lets your `FinalTrack` task drive. |
+
+Missions live in `missions.py`. They only use the objects your robot code
+has (`line_controller`, the motor tasks, `line_sensor_array`, `imu_sensor`),
+so a sequence that works in a mission can be moved into `NEWfinaltrack.py`.
+
+Useful options: `--speed 8`, `--start CP5` or `--start 1.1,0.1,180`,
+`--arg before=0.3`, `--duration 20`, `--realism ideal`, `--seed 4`,
+`--mode observer`, `--zoom`, `--anim-speed 2`, `--save-gif`, `--quiet`.
+
+## Gains
+
+The gains in `sim_config.py` (`GAINS`) are placeholders. Change them there,
+pass `--gains VEL_KP VEL_KI LINE_KP LINE_KI`, or copy `NEWoptimal_gains.json`
+from the Romi and pass `--gains-file path/to/NEWoptimal_gains.json`.
+Lane-switch settings (`yaw_rate_gain`, `departure_yaw_rate`, `timeout_ms`) are
+in `LANE_SWITCH`.
+
+`sweep.py` tries every combination of the values you list and ranks them.
+`--param` accepts gains, lane-switch settings, `ROBOT`/`MOTOR` settings, or
+mission arguments. `--trials 5` repeats each combination with 5 random
+seeds, so you can see whether a setting still works when the robot is a
+little different each time.
+
+## How it works
+
+1. **Fake hardware** (`fake_hardware.py`). `pyb`, `utime`, `time`,
+   `micropython`, `ulab` and `gc` are replaced with fakes while `main.py` runs.
+   `main.py` itself is executed unchanged. It is stopped at its first
+   `pri_sched()` call, and the simulator then runs that same cotask task list.
+   The fakes are wired the same way as the Romi:
+   - PWM channel, direction pin and sleep pin set each wheel's voltage.
+   - The wheels turn the encoder timers (1440 counts/rev, 16-bit wrap).
+   - The QTR ADCs read the floor under each sensor and turn it into raw values
+     between your saved black and white calibration values. With the emitters
+     off (PB13/PB14 low), every sensor reads dark.
+   - The BNO055 is emulated at the I2C-register level. Your `BNO055` driver's
+     scaling is used as-is: heading grows clockwise, gyro z is positive
+     counter-clockwise.
+   - The blue button (PC13) is pressed automatically for `final_track`.
+   - `time.sleep()` blocks every task but the motors keep turning, just like
+     on the Romi.
+2. **Motor model** (`physics.py`). Each wheel is the first-order plant inside
+   your observer matrices in `NEWobserver.py`: about 3.52 rad/s per volt with a
+   43 ms time constant. Re-identify the motor and update `NEWobserver.py`, and
+   the simulator follows.
+3. **Chassis**. Differential drive with 35 mm wheels and a 141 mm track.
+   Hitting the wall, a garage post or a peg stops the run.
+4. **Track** (`track.py`). Geometry read from the PDF's vector data: a
+   2400 x 900 mm mat, 15 mm tape, 25 mm checkpoint dots, the 1 mm garage grid,
+   and the dashed and dotted circles. The sensors see a slightly blurred copy
+   of the print.
+5. **Timing**. Tasks run at main.py's priorities and periods. ADC sampling
+   takes its real 2 ms (5 samples at 2.5 kHz). In `realistic` mode each task
+   also uses some CPU time.
+
+## Realism presets
+
+`ideal` is a perfect robot. `realistic` (the default) adds the following,
+drawn from the seed:
+- ±4% motor gain mismatch
+- 0.3 V of static friction
+- ±0.5% wheel radius error
+- start placement error of ±5 mm and ±2°
+- 2% ADC noise
+- gyro noise and bias, plus 0.5°/min heading drift
+- 3 mm of ultrasonic noise
+- task CPU time
+
+Every value is in `sim_config.py`.
+
+## Assumptions to check on the real robot
+
+- **Sensor geometry**: 4 mm pitch and the sensor row 75 mm ahead of the axle
+  (`ROBOT["sensor_pitch"]`, `ROBOT["sensor_forward"]`). Line-following
+  stability depends heavily on both, so measure them.
+- **Sensor order**: sensor1 (ADC on PC2) is on the robot's left. If line
+  following goes unstable in the sim but works on the robot, flip
+  `sensor_index0_on_left`.
+- **Ultrasonic**: the HC-SR04 sits 20 mm back from the chassis front, has a
+  ±15° beam, and gets no echo from flat walls hit at more than 50°. Until you
+  write a driver, missions can use `robot.ultrasonic.distance_cm()`. To test
+  your own pin-level driver, set `WIRING["ultrasonic_trig_pin"]` and
+  `["ultrasonic_echo_pin"]`. Polling the echo pin and `machine.time_pulse_us`
+  both work.
+- **Physical obstacles**: the wall, the eight black garage posts, and the three
+  pegs inside the small dotted rings are treated as solid
+  (`TRACK["posts_are_physical"]`, `["pegs_are_physical"]`). The big
+  dashed/dotted circles are floor markings only.
+- **Validation**: compare a sim run against a logged real run, such as a
+  motor step response or a straight drive, and adjust `MOTOR` and the realism
+  values until they match.
+
+## Tests
+
+`tests/test_simulation.py` runs with the other tests:
+
+```powershell
+python -B -m unittest discover -s tests
+```
