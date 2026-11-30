@@ -376,7 +376,7 @@ def course_start(robot, speed=10.0, before=0.55, lost_time=0.25):
     yield from _idle_forever()
 
 
-END_STATES = (20, 28)   # the original plan ended at 20; the current NEWfinaltrack.py ends at 28
+END_STATES = (28,)   # NEWfinaltrack.py ends at state 28 (abort_track also goes there)
 
 
 def final_track(robot):

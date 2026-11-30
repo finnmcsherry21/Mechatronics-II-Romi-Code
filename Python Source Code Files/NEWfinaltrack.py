@@ -68,6 +68,8 @@ class FinalTrack:
         self.wheel_radius_m = 0.035
         self.countdown_number = 0
         self.countdown_next_ms = 0
+        self._turn_state = None
+        self._last_heading = 0.0
 
 
     def all_white(self, threshold, consecutive_samples):
@@ -133,6 +135,15 @@ class FinalTrack:
         return False
 
     def turn_angle(self, angle_rad, tolerance_rad):
+        # Add up the heading change since this state started (clockwise positive).
+        heading, _, _ = self.imu_sensor.euler()
+        if self._turn_state != self.state:
+            self._turn_state = self.state
+            self._last_heading = heading
+            self.current_turn_angle_rad = 0.0
+        change = (heading - self._last_heading + math.pi) % (2 * math.pi) - math.pi
+        self.current_turn_angle_rad += change
+        self._last_heading = heading
         if abs(self.current_turn_angle_rad - angle_rad) <= tolerance_rad:
             return True
         return False
@@ -257,14 +268,14 @@ class FinalTrack:
                         self.state = 1
 
             elif self.state == 1:
-                # CP #0: Line follow for 500 mm.
+                # CP #0: Line follow for 200 mm.
                 speed = 16.9
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 1.0
                 ki_line = 0.0
                 self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.distance_traveled(0.500, 0.010), 2)
+                self.advance_if_complete(self.distance_traveled(0.200, 0.010), 2)
 
             elif self.state == 2:
                 # CP #0: Change to the right lane.
@@ -299,7 +310,7 @@ class FinalTrack:
                 ki = 3.75
                 direction = "CW"
                 final_heading = math.pi / 2
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 5)
@@ -321,26 +332,26 @@ class FinalTrack:
                 ki = 3.75
                 direction = "CW"
                 final_heading = math.pi
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 7)
 
             elif self.state == 7:
-                # Drive forward until ultrasonic range is 75 mm.
+                # Drive forward until ultrasonic range is 50 mm.
                 if self.ultrasonic_sensor is None or \
                         getattr(self.ultrasonic_sensor, "trigger_pin", None) == "PINHERE" or \
                         getattr(self.ultrasonic_sensor, "echo_pin", None) == "PINHERE":
                     self.abort_track("ultrasonic sensor is not configured")
                     yield
                     continue
-                left_speed = 10.14
-                right_speed = 10.14
+                left_speed = 6.0
+                right_speed = 6.0
                 kp = 0.1875
                 ki = 3.75
                 self.ultrasonic_approach(left_speed, right_speed, kp, ki)
                 try:
-                    wall_reached = self.wall_distance(0.075, 0.010)
+                    wall_reached = self.wall_distance(0.050, 0.005)
                 except (OSError, ValueError) as error:
                     self.abort_track(error)
                     yield
@@ -355,7 +366,7 @@ class FinalTrack:
                 ki = 4.8
                 direction = "CCW"
                 final_heading = math.pi / 2
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 9)
@@ -368,7 +379,7 @@ class FinalTrack:
                 kp_line = 1.0
                 ki_line = 0.0
                 threshold = 0.50
-                consecutive_samples = 3
+                consecutive_samples = 1
                 self.line_follow(speed, kp, ki, kp_line, ki_line)
                 self.advance_if_complete(self.all_black(threshold, consecutive_samples), 10)
 
@@ -380,7 +391,7 @@ class FinalTrack:
                 ki = 7.5
                 direction = "CCW"
                 final_heading = 0.0
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 11)
@@ -404,7 +415,7 @@ class FinalTrack:
                 ki = 7.5
                 direction = "shortest"
                 final_heading = 0.0
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 12)
@@ -426,10 +437,20 @@ class FinalTrack:
                 ki = 7.5
                 direction = "CW"
                 final_heading = math.pi / 2
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 14)
+                    self.heading_reached(final_heading, heading_tolerance), 13.5)
+
+            elif self.state == 13.5:
+                # Drive forward 40 mm so the sensors are off the cross line
+                # (LineSensorArray stops the motors on solid black).
+                left_speed = 6.0
+                right_speed = 6.0
+                kp = 0.1875
+                ki = 7.5
+                self.dead_reckon(left_speed, right_speed, kp, ki)
+                self.advance_if_complete(self.distance_traveled(0.040, 0.005), 14)
 
             elif self.state == 14:
                 # Line follow until all sensors detect white.
@@ -451,24 +472,22 @@ class FinalTrack:
                 ki = 3.75
                 direction = "CW"
                 final_heading = math.pi
-                heading_tolerance = math.radians(5)
+                heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 16)
 
             elif self.state == 16:
-                # Line follow until heading is 180 degrees.
-                # Start checking the heading as soon as this motion starts.
+                # Line follow once around the loop (turned 360 degrees).
                 speed = 10.0
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 2.56
                 ki_line = 0.1
-                final_heading = math.pi
-                heading_tolerance = math.radians(5)
+                turn_total = 2 * math.pi
+                turn_tolerance = math.radians(5)
                 self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 17)
+                self.advance_if_complete(self.turn_angle(turn_total, turn_tolerance), 17)
 
             elif self.state == 17:
                 # Drive forward 100 mm using dead reckoning.
@@ -580,14 +599,36 @@ class FinalTrack:
                 self.advance_if_complete(self.all_white(threshold, consecutive_samples), 27)
 
             elif self.state == 27:
-                # CP #7: Dead reckon backward while turning slowly left.
-                left_speed = -5.72
-                right_speed = -8.58
+                # CP #7: Reverse along a 0.2 m radius arc until facing down (90 degrees).
+                left_speed = -4.63
+                right_speed = -9.67
                 kp = 0.1875
                 ki = 3.75
                 final_heading = math.pi / 2
                 heading_tolerance = math.radians(5)
                 self.dead_reckon(left_speed, right_speed, kp, ki)
+                self.advance_if_complete(
+                    self.heading_reached(final_heading, heading_tolerance), 27.5)
+
+            elif self.state == 27.5:
+                # Reverse 100 mm into the start box.
+                left_speed = -5.5
+                right_speed = -5.5
+                kp = 0.1875
+                ki = 3.75
+                self.dead_reckon(left_speed, right_speed, kp, ki)
+                self.advance_if_complete(self.distance_traveled(-0.100, 0.010), 27.75)
+
+            elif self.state == 27.75:
+                # Rotate counterclockwise about the center to face right (0 degrees).
+                left_speed = -6.76
+                right_speed = 6.76
+                kp = 0.48
+                ki = 4.688
+                direction = "CCW"
+                final_heading = 0.0
+                heading_tolerance = math.radians(2)
+                self.rotate(left_speed, right_speed, kp, ki, direction)
                 self.advance_if_complete(
                     self.heading_reached(final_heading, heading_tolerance), 28)
 
