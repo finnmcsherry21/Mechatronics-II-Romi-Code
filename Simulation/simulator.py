@@ -128,6 +128,7 @@ class Simulation:
             if value is not None and switch is not None:
                 setattr(switch, name, value)
         self.ultrasonic = SimUltrasonic(self.board)
+        self._map_ultrasonic_pins()
         cup = cfg["CUP"]
         self.cup = Cup(cup["x"], cup["y"], cup["radius"]) if cup["enabled"] else None
         if self.cup is not None:
@@ -208,6 +209,15 @@ class Simulation:
         for module in self.modules.values():
             module.print = board.robot_print
 
+    def _map_ultrasonic_pins(self):
+        """Use the trigger/echo pins main.py gives its ultrasonic sensor, if any."""
+        sensor = self.main.get("ultrasonic_sensor")
+        wiring = self.board.wiring
+        for key, attribute in (("ultrasonic_trig_pin", "trigger_pin"), ("ultrasonic_echo_pin", "echo_pin")):
+            pin = getattr(sensor, attribute, None)
+            if wiring.get(key) is None and pin is not None:
+                wiring[key] = pin if isinstance(pin, str) else getattr(pin, "name", str(pin))
+
     def _prepare_final_track(self):
         ns = self.main
         ft = ns.get("final_track")
@@ -219,13 +229,10 @@ class Simulation:
                                                 priority=1, period=20, profile=True))
         attached = []
         for name in ("line_controller", "left_motor_task", "right_motor_task",
-                     "line_sensor_array", "imu_sensor", "user_interface"):
-            if not hasattr(ft, name):
+                     "line_sensor_array", "imu_sensor"):
+            if getattr(ft, name, None) is None:
                 setattr(ft, name, ns[name])
                 attached.append(name)
-        if not hasattr(ft, "ultrasonic"):
-            ft.ultrasonic = self.ultrasonic
-            attached.append("ultrasonic")
         if attached:
             self._notes.append("Sim note: FinalTrack() has no {} of its own, so the simulator attached "
                            "main.py's objects to it. On the Romi you must pass these in yourself."
@@ -334,7 +341,12 @@ class Simulation:
         periodic = [t for t in self.tasks if t.period is not None]
         while clock.now_us < end_us and self.stop_reason is None:
             self._ran = False
-            self.task_list.pri_sched()
+            try:
+                self.task_list.pri_sched()
+            except Exception as error:   # the Romi would crash here; main.py stops the motors
+                self.board.log("Robot code raised {}: {}".format(type(error).__name__, error), source="sim")
+                self.stop_reason = "robot code error: {}: {}".format(type(error).__name__, error)
+                break
             if not self._ran:
                 next_due = min(t._next_run for t in periodic)
                 clock.advance_us(max(1, next_due - clock.now_us))

@@ -361,6 +361,10 @@ class Board:
         if pin.name == self.wiring.get("ultrasonic_echo_pin"):
             self.clock.advance_us(2)
             return self._echo_level()
+        if pin.mode == pin.IN:
+            # Reading a pin takes real time; this also keeps busy-wait polling
+            # loops (while pin.value() == 0: ...) from freezing the clock.
+            self.clock.advance_us(1)
         return pin.state
 
     def pin_written(self, pin, previous, level):

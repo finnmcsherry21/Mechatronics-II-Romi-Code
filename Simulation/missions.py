@@ -348,11 +348,14 @@ def course_start(robot, speed=10.0, before=0.55, lost_time=0.25):
     yield from _idle_forever()
 
 
+END_STATES = (20, 28)   # the original plan ended at 20; the current NEWfinaltrack.py ends at 28
+
+
 def final_track(robot):
     """Runs nothing itself: main.py's FinalTrack task drives the robot.
 
     This task only reports FinalTrack state changes and ends the mission
-    when FinalTrack reaches state 20.
+    when FinalTrack reaches an end state (END_STATES).
     """
     ft = robot._sim.main.get("final_track")
     last = None
@@ -362,8 +365,8 @@ def final_track(robot):
         if state != last:
             robot.log("FinalTrack state -> {}".format(state))
             last = state
-        if state == 20 and not robot.done:
-            robot.finish("FinalTrack reached state 20")
+        if state in END_STATES and not robot.done:
+            robot.finish("FinalTrack reached its end state {}".format(state))
         yield
 
 

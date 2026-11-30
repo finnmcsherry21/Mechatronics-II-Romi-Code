@@ -2,6 +2,7 @@
 # =============================================================================
 # PC SIMULATOR COMMANDS (run these on the PC, in a VS Code terminal opened in
 # the Mechatronics-II-Romi-Code folder; they are comments, so the Romi ignores them)
+# All simulator code lives in the Simulation/ folder. Never upload it to the Romi.
 # =============================================================================
 #
 # Get the latest code before running anything:
@@ -21,6 +22,9 @@
 #
 # Full track using your LineController on the wave too (shows its turn limit):
 # python Simulation/run_sim.py --mission full_track --arg wave_with_line_controller=true
+#
+# Run YOUR FinalTrack class from NEWfinaltrack.py (presses the blue button for you):
+# python Simulation/run_sim.py --mission final_track --video
 #
 # Simple line follow from CP0, then show the path and signal plots:
 # python Simulation/run_sim.py --mission line_follow
@@ -68,8 +72,6 @@
 
 import gc
 
-ENABLE_FINAL_TRACK = False
-
 gc.collect()
 from pyb import Pin, Timer, I2C
 gc.collect()
@@ -91,9 +93,8 @@ from NEWdrive import MotorDriver, WheelEncoder, MotorControlTask
 gc.collect()
 from NEWlinecontrol import LineSensorArray, LineController
 gc.collect()
-if ENABLE_FINAL_TRACK:
-    from NEWfinaltrack import FinalTrack
-    gc.collect()
+from NEWfinaltrack import FinalTrack, UltrasonicSensor
+gc.collect()
 
 
 def make_float_log(size):
@@ -128,7 +129,8 @@ chip_id = imu_sensor.read_chip_id()
 if chip_id != 0xA0:
     print("Warning: BNO055 chip ID is incorrect. Check IMU wiring before driving.")
 
-
+# Ultrasonic sensor setup
+ultrasonic_sensor = UltrasonicSensor(trigger_pin="PINHERE",echo_pin="PINHERE")
 
 
 gc.collect()
@@ -152,9 +154,7 @@ right_motor_task = MotorControlTask(left_motor_driver, left_wheel_encoder, motor
 line_sensor_array = LineSensorArray(motor_log_time, motor_log_position, motor_log_velocity)
 line_controller = LineController(left_motor_task, right_motor_task, line_sensor_array, imu_sensor)
 user_interface = NEWtaskuser.TaskUser(left_motor_task, right_motor_task, line_controller, line_sensor_array, imu_sensor)
-final_track = None
-if ENABLE_FINAL_TRACK:
-    final_track = FinalTrack()
+final_track = FinalTrack(left_motor_task, right_motor_task, line_sensor_array, imu_sensor, ultrasonic_sensor, line_controller)
 gc.collect()
 
 
@@ -241,13 +241,12 @@ cotask.Task(user_interface.run(),
             period=1,
             profile=True))
 
-if final_track is not None:
-    cotask.task_list.append(
-    cotask.Task(final_track.run(),
-                name="Final Track Task",
-                priority=1,
-                period=20,
-                profile=True))
+cotask.task_list.append(
+cotask.Task(final_track.run(),
+            name="Final Track Task",
+            priority=1,
+            period=20,
+            profile=True))
 
 
 try:
@@ -266,11 +265,5 @@ finally:
     line_sensor_array.disable_emitters()
     print(cotask.task_list.profile())
     
-
-  
-    
-# if __name__ == "__main__":
-#     main()
-
 
     
