@@ -121,13 +121,20 @@ class MissionRobot:
         return 0 if values is None else sum(1 for v in values if v > threshold)
 
     # ---- motion primitives (robot-side) ----------------------------------
-    def tight_line_step(self, speed, kp, max_ratio=1.2):
+    def tight_line_step(self, speed, kp, max_ratio=1.2, curve_gain=0.0, offset_limit=5.0):
         """One update of a line follower that can turn harder than LineController.
 
         LineController limits its correction to 0.5 * speed, which caps the
         turn radius at about 14 cm. This uses the same centroid from
         LineSensorArray but allows up to *max_ratio* * speed, and keeps
         turning toward the last known line position if the line is lost.
+        curve_gain aims the bar at the outside of a turn so the robot's centre,
+        not just the bar, follows the tape. The bar sits L ahead of the axle,
+        so on a curve of curvature k the centre cuts inside by about L^2 k / 2.
+        The offset is curve_gain * k sensor positions, with k = yaw rate /
+        forward speed from the gyro and encoders (L^2 / 2 / pitch = 0.7 for
+        this robot cancels the cut exactly). It is capped at offset_limit
+        positions so the outer sensors keep seeing the tape.
         Returns the darkest normalized reading (same meaning as tape_strength).
         """
         self.line_controller.disable()
@@ -141,9 +148,30 @@ class MissionRobot:
         if centroid is not None:
             self._tight_error = centroid - sensors.center_sensor
         error = getattr(self, "_tight_error", 0.0)
+        if curve_gain:
+            left = self.left_motor_task.wheel_encoder.get_velocity()
+            right = self.right_motor_task.wheel_encoder.get_velocity()
+            forward = max(0.05, self.wheel_radius * (left + right) / 2.0)   # m/s
+            curvature = self.imu_sensor.yaw_rate() / forward                  # 1/m, + = left
+            error += _clamp(curve_gain * curvature, offset_limit)
         turn = _clamp(kp * error, max_ratio * abs(speed))
         self.drive(speed + turn, speed - turn)
         return max(values)
+
+    def use_gains(self, settings):
+        """Apply a state's motor PI and line gains (only when they change,
+        because set_gains also clears the integrators)."""
+        kp, ki = settings.get("velocity_kp"), settings.get("velocity_ki")
+        if kp is not None and ki is not None:
+            for task in (self.left_motor_task, self.right_motor_task):
+                vc = task.velocity_controller
+                if vc.proportional_gain != float(kp) or vc.integral_gain != float(ki):
+                    task.set_gains(kp, ki)
+        lkp, lki = settings.get("line_kp"), settings.get("line_ki")
+        if lkp is not None and lki is not None:
+            lc = self.line_controller
+            if lc.line_proportional_gain != float(lkp) or lc.line_integral_gain != float(lki):
+                lc.set_gains(lkp, lki)
 
     def follow_line(self, speed):
         """Start or resume line following without restarting running motors."""
@@ -370,29 +398,83 @@ def final_track(robot):
         yield
 
 
-def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
-               garage_entry=0.17, wall_stop=0.05, cross_follow=0.08, sensor_forward=0.075,
-               cup_push=0.38, cup_speed=5.0, cp3_distance=0.10, loop_turn_deg=355.0,
-               gap_max=0.3, wave_speed=6.0, wave_kp=2.0, wave_turn_limit=1.2,
-               wave_with_line_controller=False,
-               cusp_back=0.05, reverse_speed=5.0,
-               spur_radius=0.2, final_back=0.10):
+_VEL = {"velocity_kp": 0.1875, "velocity_ki": 3.75}
+
+# Speed and gains for every full_track state. tune.py finds better values and
+# saves them in best_settings.json; sim.py video/live pass them in as
+# full_track(settings=...). Units:
+#   speed, creep_speed, spin_speed  wheel speed in rad/s (x 0.035 = m/s)
+#   velocity_kp / velocity_ki       motor PI gains, V per rad/s and V per rad
+#   line_kp / line_ki               LineController gains, rad/s per sensor index
+#   yaw_rate_gain                   LaneSwitchController yaw-rate gain
+#   departure_yaw_rate              lane-switch turn rate, rad/s
+#   heading_gain                    IMU heading-hold gain, rad/s per rad
+#   wave_kp / turn_limit            tight wave follower gain and steering limit
+#   curve_gain / offset_limit       wave curve compensation (sensor index x m) and its cap (sensor indices)
+FULL_TRACK_STATES = {
+    "1 follow top lane": dict(_VEL, speed=10.0, line_kp=1.0, line_ki=0.0),
+    "2 lane switch right": dict(_VEL, speed=10.0, yaw_rate_gain=8.0, departure_yaw_rate=0.35),
+    "3 follow to the garage": dict(_VEL, speed=10.0, line_kp=1.0, line_ki=0.0),
+    "4 drive into garage": dict(_VEL, speed=6.0, heading_gain=6.0),
+    "5 turn toward wall": dict(_VEL, spin_speed=4.0),
+    "6 ultrasonic approach": dict(_VEL, speed=6.0, heading_gain=6.0),
+    "7 turn down": dict(_VEL, spin_speed=4.0),
+    "8 follow down to the cross": dict(_VEL, speed=6.0, creep_speed=3.6, line_kp=1.0, line_ki=0.0),
+    "9 turn right, push cup": dict(_VEL, spin_speed=4.0, speed=5.0, heading_gain=6.0),
+    "10 back up to the cross": dict(_VEL, speed=5.0, spin_speed=4.0, heading_gain=6.0),
+    "11 follow down to CP3": dict(_VEL, speed=6.0, line_kp=1.0, line_ki=0.0),
+    "12 bottom line + one loop": dict(_VEL, speed=10.0, line_kp=1.0, line_ki=0.0, spin_speed=4.0),
+    "13 cross the gap to CP5": dict(_VEL, speed=6.0, heading_gain=6.0),
+    "14 wave and return to CP7": dict(_VEL, speed=5.0, wave_kp=3.0, turn_limit=2.0,
+                                      curve_gain=0.4, offset_limit=5.0),
+    "15 reverse to the cusp": dict(_VEL, speed=5.0, heading_gain=6.0),
+    "16 reverse up the spur": dict(_VEL, speed=5.0),
+    "17 reverse into the start box": dict(_VEL, speed=5.0, heading_gain=6.0),
+    "18 face right": dict(_VEL, spin_speed=4.0),
+}
+
+
+def full_track_settings(overrides=None):
+    """FULL_TRACK_STATES with any per-state overrides merged in."""
+    settings = {name: dict(values) for name, values in FULL_TRACK_STATES.items()}
+    for name, values in (overrides or {}).items():
+        if name not in settings:
+            raise ValueError("Unknown full_track state {!r}".format(name))
+        settings[name].update(values)
+    return settings
+
+
+def full_track(robot, settings=None, lane_before=0.2, garage_entry=0.17, wall_stop=0.05,
+               cross_follow=0.08, sensor_forward=0.075, cup_push=0.36, cp3_distance=0.10,
+               loop_turn_deg=355.0, gap_max=0.3, cusp_back=0.05, spur_radius=0.2,
+               final_back=0.10, wave_with_line_controller=False):
     """The whole course, starting at CP0 facing right.
 
-    Headings are clockwise degrees from the start direction:
-    0 = right, 90 = down, 180 = left, -90 = up.
+    *settings* maps state name -> speed/gains (see FULL_TRACK_STATES). The
+    other arguments are track distances. Headings are clockwise degrees from
+    the start direction: 0 = right, 90 = down, 180 = left, -90 = up.
     """
     lc = robot.line_controller
+    states = full_track_settings(settings)
+
+    def enter(name):
+        robot.state = name
+        p = states[name]
+        robot.use_gains(p)
+        return p
+
     robot.zero_heading()
 
-    robot.state = "1 follow top lane"
-    robot.start_line_following(speed)
+    p = enter("1 follow top lane")
+    robot.start_line_following(p["speed"])
     start = robot.distance()
     while robot.distance() - start < lane_before:
         yield
 
-    robot.state = "2 lane switch right"
-    lc.lane_switch_controller.yaw_rate_gain = lane_yaw_gain
+    p = enter("2 lane switch right")
+    lc.lane_switch_controller.yaw_rate_gain = p["yaw_rate_gain"]
+    lc.lane_switch_controller.departure_yaw_rate = p["departure_yaw_rate"]
+    lc.set_velocity_setpoint(p["speed"])
     if not lc.request_lane_switch(-1):
         yield from robot.abort("lane switch request refused")
     while lc.lane_switch_active:
@@ -400,7 +482,8 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
     if not lc.enabled:
         yield from robot.abort("lane switch did not reach the lower lane")
 
-    robot.state = "3 follow to the garage"
+    p = enter("3 follow to the garage")
+    robot.follow_line(p["speed"])
     lost = 0
     while True:
         yield
@@ -411,22 +494,22 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
             if lost >= 2:
                 break
 
-    robot.state = "4 drive into garage"
-    yield from robot.drive_straight(garage_entry, slow, 90)
+    p = enter("4 drive into garage")
+    yield from robot.drive_straight(garage_entry, p["speed"], 90, p["heading_gain"])
     yield from robot.halt()
-    robot.state = "5 turn toward wall"
-    yield from robot.rotate_to(180)
+    p = enter("5 turn toward wall")
+    yield from robot.rotate_to(180, max_speed=p["spin_speed"])
 
-    robot.state = "6 ultrasonic approach"
-    yield from robot.approach_wall(wall_stop, slow, 180)
+    p = enter("6 ultrasonic approach")
+    yield from robot.approach_wall(wall_stop, p["speed"], 180, heading_gain=p["heading_gain"])
     yield from robot.halt()
     x, _, _ = robot.true_pose()
     robot.result["wall_gap_mm"] = round((x - robot._sim.config["ROBOT"]["body_radius"] - 1.6625) * 1000, 1)
 
-    robot.state = "7 turn down"
-    yield from robot.rotate_to(90)
-    robot.state = "8 follow down to the cross"
-    robot.follow_line(slow)
+    p = enter("7 turn down")
+    yield from robot.rotate_to(90, max_speed=p["spin_speed"])
+    p = enter("8 follow down to the cross")
+    robot.follow_line(p["speed"])
     start = robot.distance()
     while robot.distance() - start < cross_follow:
         yield
@@ -435,29 +518,29 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
     # Finish on heading hold so the solid-black stop in LineSensorArray does
     # not fire. When the whole bar sees the cross line, the bar is on it;
     # then roll the axle forward onto it.
-    yield from robot.drive_straight(0.4, slow * 0.6, 90, until=lambda: robot.black_count() >= 11)
-    yield from robot.drive_straight(sensor_forward, slow * 0.6, 90)
+    yield from robot.drive_straight(0.4, p["creep_speed"], 90, until=lambda: robot.black_count() >= 11)
+    yield from robot.drive_straight(sensor_forward, p["creep_speed"], 90)
     yield from robot.halt()
 
-    robot.state = "9 turn right, push cup"
-    yield from robot.rotate_to(0)
-    yield from robot.drive_straight(cup_push, cup_speed, 0)
+    p = enter("9 turn right, push cup")
+    yield from robot.rotate_to(0, max_speed=p["spin_speed"])
+    yield from robot.drive_straight(cup_push, p["speed"], 0, p["heading_gain"])
     yield from robot.halt()
-    robot.state = "10 back up to the cross"
-    yield from robot.drive_straight(-cup_push, cup_speed, 0)
+    p = enter("10 back up to the cross")
+    yield from robot.drive_straight(-cup_push, p["speed"], 0, p["heading_gain"])
     yield from robot.halt()
-    yield from robot.rotate_to(90)
+    yield from robot.rotate_to(90, max_speed=p["spin_speed"])
 
-    robot.state = "11 follow down to CP3"
-    robot.follow_line(slow)
+    p = enter("11 follow down to CP3")
+    robot.follow_line(p["speed"])
     start = robot.distance()
     while robot.distance() - start < cp3_distance:
         yield
     yield from robot.halt()
-    yield from robot.rotate_to(180)
 
-    robot.state = "12 bottom line + one loop"
-    robot.follow_line(speed)
+    p = enter("12 bottom line + one loop")
+    yield from robot.rotate_to(180, max_speed=p["spin_speed"])
+    robot.follow_line(p["speed"])
     turned, previous = 0.0, robot.heading()
     while turned < math.radians(loop_turn_deg):
         yield
@@ -466,17 +549,18 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
         heading = robot.heading()
         turned += _wrap(heading - previous)
         previous = heading
-    robot.state = "13 cross the gap to CP5"
+
+    p = enter("13 cross the gap to CP5")
     start = robot.distance()
     yield from robot.drive_straight(
-        gap_max, slow, 180,
+        gap_max, p["speed"], 180, p["heading_gain"],
         until=lambda: robot.distance() - start > 0.05 and robot.tape_ahead())
 
-    robot.state = "14 wave and return to CP7"
+    p = enter("14 wave and return to CP7")
     # wave_with_line_controller=True uses your LineController here. Its 50 %
     # correction limit cannot make the wave's ~8 cm radius peaks.
     if wave_with_line_controller:
-        robot.follow_line(wave_speed)
+        robot.follow_line(p["speed"])
     lost = 0
     turned, previous = 0.0, robot.heading()
     while True:
@@ -491,22 +575,23 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
                 yield from robot.abort("line controller stopped on the wave/return")
             strength = robot.tape_strength() if abs(math.degrees(robot.heading())) < 30 else 1.0
         else:
-            strength = robot.tight_line_step(wave_speed, wave_kp, wave_turn_limit)
+            strength = robot.tight_line_step(p["speed"], p["wave_kp"], p["turn_limit"],
+                                             p["curve_gain"], p["offset_limit"])
         if abs(math.degrees(robot.heading())) < 30:       # final straight, facing right
             lost = lost + 1 if strength < 0.5 else 0
             if lost >= 2:
                 break
     yield from robot.halt()
 
-    robot.state = "15 reverse to the cusp"
-    yield from robot.drive_straight(-cusp_back, reverse_speed, 0)
-    robot.state = "16 reverse up the spur"
-    yield from robot.reverse_arc(spur_radius, reverse_speed, 90, center_on_left=True)
-    robot.state = "17 reverse into the start box"
-    yield from robot.drive_straight(-final_back, reverse_speed, 90)
+    p = enter("15 reverse to the cusp")
+    yield from robot.drive_straight(-cusp_back, p["speed"], 0, p["heading_gain"])
+    p = enter("16 reverse up the spur")
+    yield from robot.reverse_arc(spur_radius, p["speed"], 90, center_on_left=True)
+    p = enter("17 reverse into the start box")
+    yield from robot.drive_straight(-final_back, p["speed"], 90, p["heading_gain"])
     yield from robot.halt()
-    robot.state = "18 face right"
-    yield from robot.rotate_to(0)
+    p = enter("18 face right")
+    yield from robot.rotate_to(0, max_speed=p["spin_speed"])
     yield from robot.halt()
     x, y, th = robot.true_pose()
     start_x, start_y = robot._sim.config["START_POSES"]["CP0"][:2]
@@ -516,7 +601,8 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
     yield from _idle_forever()
 
 
-def wave_section(robot, wave_speed=6.0, wave_kp=2.0, wave_turn_limit=1.2, finish_x=0.2):
+def wave_section(robot, wave_speed=6.0, wave_kp=2.0, wave_turn_limit=1.2, curve_gain=0.0,
+                 offset_limit=5.0, finish_x=0.2):
     """CP5 to CP6 only (the wave), timed. Used by tune.py to pick speeds and gains.
 
     Starts at CP5 facing left and uses the same line follower full_track uses
@@ -526,7 +612,7 @@ def wave_section(robot, wave_speed=6.0, wave_kp=2.0, wave_turn_limit=1.2, finish
     robot.state = "wave CP5 -> CP6"
     start_ms = robot.time.ticks_ms()
     while True:
-        robot.tight_line_step(wave_speed, wave_kp, wave_turn_limit)
+        robot.tight_line_step(wave_speed, wave_kp, wave_turn_limit, curve_gain, offset_limit)
         yield
         x, _, _ = robot.true_pose()
         if x <= finish_x:

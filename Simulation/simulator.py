@@ -130,7 +130,8 @@ class Simulation:
         self.ultrasonic = SimUltrasonic(self.board)
         self._map_ultrasonic_pins()
         cup = cfg["CUP"]
-        self.cup = Cup(cup["x"], cup["y"], cup["radius"]) if cup["enabled"] else None
+        self.cup = Cup(cup["x"], cup["y"], cup["radius"], cup.get("chassis_friction", 0.4)) \
+            if cup["enabled"] else None
         if self.cup is not None:
             self.board.moving_circles.append(self.cup)
 
@@ -277,8 +278,7 @@ class Simulation:
             hit = self.track.collision(physics.x, physics.y, physics.body_radius)
             if hit:
                 physics.blocked_by = hit
-                note = "" if hit != "peg" else \
-                    " (set TRACK['pegs_are_physical'] = False if the pegs are only floor markings)"
+                note = " (knocked over a tower)" if hit == "peg" else ""
                 self.board.log("COLLISION with {} at x={:.3f}, y={:.3f}{}".format(
                     hit, physics.x, physics.y, note), source="sim")
                 if self.config["SIM"]["stop_on_collision"]:

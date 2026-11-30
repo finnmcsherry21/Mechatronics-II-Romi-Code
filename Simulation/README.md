@@ -24,14 +24,35 @@ Same run, played back live in a window.
 ```powershell
 python Simulation/sim.py tune
 ```
-Finds the fastest CP5 → CP6 (wave) settings that are safe on 3 random robots
-(`--trials`). Safe means the sensor bar never loses the tape, stays within
-20 mm of it (`--max-error-mm`), keeps 5 mm from the peg dots
-(`--peg-margin-mm`), and hits nothing. It searches wave speed, wave steering
-gain and turn limit, plus the motor PI gains, then checks that the winner still
-finishes the full track. The result goes to `Simulation/best_settings.json`,
-which `video` and `live` use automatically. It takes about 10 minutes;
-`--quick` takes about 30 s.
+Tunes every state of `full_track` (states 1 to 18) for the fastest safe
+finish. Each state has its own speed and gains in `FULL_TRACK_STATES` in
+`missions.py`: speed, motor PI gains (`velocity_kp`, `velocity_ki`), and, where
+the state uses them, `LineController` gains (`line_kp`, `line_ki`),
+lane-switch gains, heading-hold gain, spin speed, and the wave follower's
+`wave_kp`, `turn_limit` and `curve_gain`.
+
+1. Wave search: the fastest CP5 → CP6 setting that gets past the towers.
+2. Coordinate descent: one state and one setting at a time, it tries larger
+   and smaller values and keeps a change only if the whole track gets faster
+   (or equally fast with tighter line tracking) and stays safe on 2 random
+   robots (`--trials`).
+3. The final settings are checked on 5 new random robots (`--verify-trials`).
+   If any fails, every speed is lowered 7% until all pass.
+
+A run is safe only if all of these hold:
+- the sensor bar never loses the tape in a line-following state
+- it stays within 20 mm of the tape (`--max-error-mm`)
+- the chassis stays at least 2 mm from every wave tower (`--tower-margin-mm`)
+- on the wave, the bar stays within 30 mm of the tape (`--wave-max-error-mm`),
+  because it has to ride outside the tape to keep the chassis off the towers
+- nothing is hit
+- the cup ends in the dotted circle
+- the wall gap is 10 to 80 mm
+- the robot ends within 40 mm and 5° of the start pose
+
+It prints a table of every state with its time, speed and gains, and saves
+everything to `Simulation/best_settings.json`, which `video` and `live` use.
+A full tune takes about 8 minutes on 20 cores; `--quick` takes about 3.
 
 ## More options
 
@@ -100,7 +121,7 @@ Two things the simulation found:
   your controller lose the line there.
 - **The lane switch needs a higher `yaw_rate_gain`.** At 2.0 the robot only
   reaches about half the target turn rate and runs out of lower lane.
-  `full_track` uses 8 (`lane_yaw_gain`).
+  `full_track` uses 8 (`yaw_rate_gain` in state 2).
 
 The cup is an 8 cm sliding cylinder (`CUP` in `sim_config.py`). The summary
 reports where it ended and whether it is inside the dotted circle.
@@ -180,9 +201,14 @@ Every value is in `sim_config.py`.
   your own pin-level driver, set `WIRING["ultrasonic_trig_pin"]` and
   `["ultrasonic_echo_pin"]`. Polling the echo pin and `machine.time_pulse_us`
   both work.
-- **Physical obstacles**: the wall and the eight black garage posts are solid.
-  The pegs in the small dotted rings are floor markings
-  (`TRACK["pegs_are_physical"] = False`). The cup is the only movable object.
+- **Physical obstacles**: the wall, the eight black garage posts and the three
+  towers along the wave (the dotted circles, 27.5 mm radius) are solid.
+  Touching a tower counts as knocking it over and ends the run. The cup is the
+  only movable object.
+- **Curve compensation on the wave**: when following the line, the robot's
+  centre cuts inside each curve. That alone hits the towers. The wave follower
+  aims the sensor bar toward the outside of the turn by `curve_gain` × gyro
+  yaw rate (sensor positions per rad/s), so the chassis stays nearer the tape.
 - **Validation**: compare a sim run against a logged real run, such as a
   motor step response or a straight drive, and adjust `MOTOR` and the realism
   values until they match.

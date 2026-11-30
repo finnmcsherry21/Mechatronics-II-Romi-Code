@@ -58,6 +58,8 @@ def build_parser():
     parser.add_argument("--seed", type=int, default=sim_config.SEED)
     parser.add_argument("--gains", type=float, nargs=4, metavar=("VEL_KP", "VEL_KI", "LINE_KP", "LINE_KI"))
     parser.add_argument("--gains-file", help="a NEWoptimal_gains.json copied from the Romi")
+    parser.add_argument("--settings-file",
+                        help="per-state speeds and gains for full_track (best_settings.json from tune)")
     parser.add_argument("--mode", choices=["baseline", "observer", "observer_pi"],
                         default=sim_config.CONTROL_MODE, help="inner velocity loop mode")
     parser.add_argument("--animate", action="store_true", help="play the run back as an animation")
@@ -93,6 +95,9 @@ def mission_arguments(args):
         name, _, value = item.partition("=")
         values[name.strip()] = parse_value(value.strip())
     function = missions.MISSIONS[args.mission]["function"]
+    if args.settings_file and "settings" in inspect.signature(function).parameters:
+        with open(args.settings_file, encoding="utf-8") as file:
+            values["settings"] = json.load(file)["states"]
     if args.speed is not None and "speed" in inspect.signature(function).parameters:
         values["speed"] = args.speed
     return values

@@ -14,11 +14,13 @@
 # 2. SEE VIDEO LIVE: same full-track run, played back live in a window:
 # python Simulation/sim.py live
 #
-# 3. GENERATE BEST GAINS AND SPEEDS: find the fastest CP5 -> CP6 (wave) speed and
-#    gains that never lose the line, stay within 20 mm of it, and hit nothing,
-#    over 3 random robots; checks the full track still finishes; saves the result
+# 3. GENERATE BEST GAINS AND SPEEDS: tune the speed, motor PI gains and line
+#    gains of EVERY state (1-18) for the fastest full-track time that never
+#    loses or sways more than 20 mm off the line, keeps 2 mm from the wave
+#    towers, hits nothing, gets the cup in the circle and ends at the start.
+#    Prints a table of each state with its best speed and gains and saves it
 #    to Simulation/best_settings.json, which commands 1 and 2 then use
-#    (takes about 10 minutes; add --quick for a 30-second rough version):
+#    (takes about 8 minutes on 20 cores; add --quick for a rough 3-minute version):
 # python Simulation/sim.py tune
 #
 # (First time on a new PC: python -m pip install matplotlib numpy)

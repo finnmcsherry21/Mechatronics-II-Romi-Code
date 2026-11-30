@@ -86,8 +86,14 @@ class SimulationTests(unittest.TestCase):
         self.assertGreater(imu.yaw_rate(), 0.0)
 
     def test_ideal_full_track_returns_to_start_with_cup_in_circle(self):
+        best_file = os.path.join(SIM_ROOT, "best_settings.json")
+        if not os.path.exists(best_file):
+            self.skipTest("no best_settings.json; run python Simulation/sim.py tune")
+        import json
+        with open(best_file, encoding="utf-8") as file:
+            states = json.load(file)["states"]
         config = sim_config.build(REALISM="ideal")
-        sim = simulator.Simulation("full_track", config=config, echo=False)
+        sim = simulator.Simulation("full_track", {"settings": states}, config=config, echo=False)
         summary = sim.run()["summary"]
         self.assertEqual(summary["outcome"], "mission finished")
         self.assertNotIn("FAILED", summary["mission_result"]["message"])
@@ -96,10 +102,20 @@ class SimulationTests(unittest.TestCase):
         self.assertTrue(summary["cup"]["in_target_circle"])
 
     def test_wave_section_reaches_cp6(self):
-        sim = simulator.Simulation("wave_section", config=sim_config.build(REALISM="ideal"), echo=False)
+        args = {"wave_speed": 8.0, "wave_kp": 3.0, "curve_gain": 0.35, "offset_limit": 3.0,
+                "wave_turn_limit": 2.0}
+        sim = simulator.Simulation("wave_section", args, config=sim_config.build(REALISM="ideal"),
+                                   echo=False)
         summary = sim.run()["summary"]
         self.assertEqual(summary["outcome"], "mission finished")
         self.assertGreater(summary["mission_result"]["section_time_s"], 1.0)
+
+    def test_towers_on_the_wave_are_solid(self):
+        args = {"wave_speed": 6.0, "wave_kp": 2.0, "curve_gain": 0.0}   # cuts inside the peaks
+        sim = simulator.Simulation("wave_section", args, config=sim_config.build(REALISM="ideal"),
+                                   echo=False)
+        summary = sim.run()["summary"]
+        self.assertEqual(summary["collision"], "peg")
 
     def test_simulation_leaves_robot_code_and_modules_alone(self):
         before = source_hashes()

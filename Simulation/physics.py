@@ -112,19 +112,45 @@ class RomiPhysics:
 
 
 class Cup:
-    """A cylinder that slides when the round chassis pushes into it."""
+    """A cylinder pushed by the round chassis, with friction at the contact.
 
-    def __init__(self, x, y, radius):
+    While the robot's motion is inside the contact friction cone (its
+    sideways part is at most friction * its push part), the cup grips the
+    chassis and moves with it. Outside the cone it slides off along the
+    contact normal, as a cup does when pushed well off-centre.
+    """
+
+    def __init__(self, x, y, radius, friction=0.4):
         self.x = float(x)
         self.y = float(y)
         self.radius = float(radius)
+        self.friction = float(friction)
         self.touched = False
+        self._robot = None
 
     def push_from(self, robot_x, robot_y, robot_radius):
+        previous = self._robot
+        self._robot = (robot_x, robot_y)
         dx, dy = self.x - robot_x, self.y - robot_y
         distance = math.hypot(dx, dy)
         overlap = robot_radius + self.radius - distance
-        if overlap > 0 and distance > 1e-9:
-            self.x += dx / distance * overlap
-            self.y += dy / distance * overlap
-            self.touched = True
+        if overlap <= 0 or distance <= 1e-9:
+            return
+        self.touched = True
+        nx, ny = dx / distance, dy / distance
+        if previous is not None:
+            mx, my = robot_x - previous[0], robot_y - previous[1]
+            push = mx * nx + my * ny
+            sideways = abs(-mx * ny + my * nx)
+            if push > 0 and sideways <= self.friction * push:
+                # Sticks: undo the penetration by carrying the cup with the robot.
+                self.x += mx
+                self.y += my
+                dx, dy = self.x - robot_x, self.y - robot_y
+                distance = math.hypot(dx, dy)
+                overlap = robot_radius + self.radius - distance
+                if overlap <= 0:
+                    return
+                nx, ny = dx / distance, dy / distance
+        self.x += nx * overlap
+        self.y += ny * overlap

@@ -144,8 +144,8 @@ WIRING = {
 TRACK = {
     "raster_mm": 1.0,           # floor image resolution
     "posts_are_physical": True,  # the black squares at the garage corners
-    "pegs_are_physical": False,  # the 25 mm dots inside dotted rings along the wave
-    "peg_radius": 0.025,
+    "pegs_are_physical": True,   # the three dotted circles along the wave are towers
+    "peg_radius": 0.0275,        # outer edge of the dotted ring (25 mm ring + 2.5 mm dots)
 }
 
 
@@ -156,7 +156,8 @@ CUP = {
     "x": 2.025, "y": 0.225,          # starts in the dashed circle
     "radius": 0.040,                 # 8 cm diameter
     "target_x": 2.275, "target_y": 0.225,
-    "target_radius": 0.075,          # the dotted circle
+    "target_radius": 0.075,          # cup centre must end inside the large dotted circle (R 75 mm)
+    "chassis_friction": 0.4,         # cup-to-chassis friction (0 = frictionless, slides off easily)
 }
 
 
