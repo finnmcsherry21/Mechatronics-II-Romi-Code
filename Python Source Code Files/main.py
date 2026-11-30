@@ -9,9 +9,11 @@
 #    garage + ultrasonic wall stop, cup push, one loop, wave, reverse into the
 #    start box, face right) and save a real-time video plus plots and data in
 #    a new folder under Simulation/output/:
+
 # python Simulation/sim.py video
 #
 # 2. SEE VIDEO LIVE: same full-track run, played back live in a window:
+
 # python Simulation/sim.py live
 #
 # 3. GENERATE BEST GAINS AND SPEEDS: tune the speed, motor PI gains and line
@@ -21,7 +23,8 @@
 #    Prints a table of each state with its best speed and gains and saves it
 #    to Simulation/best_settings.json, which commands 1 and 2 then use
 #    (takes about 8 minutes on 20 cores; add --quick for a rough 3-minute version):
-# python Simulation/sim.py tune
+
+# python Simulation/sim.py tune --quick
 #
 # (First time on a new PC: python -m pip install matplotlib numpy)
 # =============================================================================

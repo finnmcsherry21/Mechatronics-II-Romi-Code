@@ -180,6 +180,13 @@ class Simulation:
                 source, count = re.subn(r"^ENABLE_FINAL_TRACK\s*=\s*\w+", "ENABLE_FINAL_TRACK = True",
                                         source, flags=re.M)
                 self._final_track_flag_found = bool(count)
+                # main.py still has placeholder ultrasonic pins; give the
+                # in-memory copy stand-in pins so FinalTrack can use the sensor.
+                if 'trigger_pin="PINHERE"' in source or 'echo_pin="PINHERE"' in source:
+                    source = source.replace('trigger_pin="PINHERE"', 'trigger_pin="SIM_TRIG"')
+                    source = source.replace('echo_pin="PINHERE"', 'echo_pin="SIM_ECHO"')
+                    self._notes.append("Sim note: main.py still has PINHERE for the ultrasonic pins; "
+                                       "the simulator used stand-in pins. Set real pins before running on the Romi.")
             namespace = {"__name__": "__romi_main__", "__file__": str(MAIN_FILE),
                          "print": board.robot_print}
             captured = io.StringIO()
