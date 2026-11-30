@@ -71,6 +71,8 @@ def build_parser():
     parser.add_argument("--video-fps", type=int, default=10,
                         help="frames per second; 10, 20, 25 or 50 keep a GIF exactly real time")
     parser.add_argument("--no-plots", action="store_true")
+    parser.add_argument("--live-only", action="store_true",
+                        help="with --animate, show only the animation window")
     parser.add_argument("--quiet", action="store_true", help="hide the robot's print() output")
     return parser
 
@@ -134,12 +136,16 @@ def main(argv=None):
     import matplotlib.pyplot as plt
     import plots
 
-    ax = plots.plot_path(result, zoom=args.zoom)
-    path_fig = ax.figure
-    signals_fig = plots.plot_signals(result)
-    if folder:
-        path_fig.savefig(folder / "path.png", dpi=150, bbox_inches="tight")
-        signals_fig.savefig(folder / "signals.png", dpi=150, bbox_inches="tight")
+    if not (args.live_only and args.animate) or folder:
+        ax = plots.plot_path(result, zoom=args.zoom)
+        path_fig = ax.figure
+        signals_fig = plots.plot_signals(result)
+        if folder:
+            path_fig.savefig(folder / "path.png", dpi=150, bbox_inches="tight")
+            signals_fig.savefig(folder / "signals.png", dpi=150, bbox_inches="tight")
+        if args.live_only and args.animate:
+            plt.close(path_fig)
+            plt.close(signals_fig)
     anim = None
     if args.video:
         path, writer = plots.video_writer(folder / "video", args.video_fps)

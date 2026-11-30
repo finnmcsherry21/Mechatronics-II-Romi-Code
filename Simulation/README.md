@@ -8,7 +8,34 @@ a physics model of the robot and the track from `game-track.pdf`.
 This folder runs on the PC only. Never upload it to the Romi. Nothing in
 `Python Source Code Files/` is changed by the simulator.
 
-## Quick start
+## The three commands
+
+```powershell
+python Simulation/sim.py video
+```
+Simulates the full track and saves a real-time video (GIF, or MP4 if ffmpeg
+is installed) with plots and data in a new folder under `Simulation/output/`.
+
+```powershell
+python Simulation/sim.py live
+```
+Same run, played back live in a window.
+
+```powershell
+python Simulation/sim.py tune
+```
+Finds the fastest CP5 → CP6 (wave) settings that are safe on 3 random robots
+(`--trials`). Safe means the sensor bar never loses the tape, stays within
+20 mm of it (`--max-error-mm`), keeps 5 mm from the peg dots
+(`--peg-margin-mm`), and hits nothing. It searches wave speed, wave steering
+gain and turn limit, plus the motor PI gains, then checks that the winner still
+finishes the full track. The result goes to `Simulation/best_settings.json`,
+which `video` and `live` use automatically. It takes about 10 minutes;
+`--quick` takes about 30 s.
+
+## More options
+
+
 
 From the repository folder:
 
@@ -38,6 +65,7 @@ sample, the robot's printed messages, and a JSON summary to
 | `line_follow` | Line-follows from CP0 until a distance is reached or the line is lost. |
 | `lane_change` | Follows the top lane, calls `request_lane_switch(-1)`, then keeps following. |
 | `course_start` | Your states 1 to 3: follow, lane change right, follow until all white. |
+| `wave_section` | CP5 to CP6 only, timed. `tune` runs this. |
 | `full_track` | The whole course from CP0 facing right: lane switch, garage, ultrasonic wall stop, cup push, one loop, wave, reverse into the start box, face right. |
 | `final_track` | Turns on `ENABLE_FINAL_TRACK` (in memory only), presses the blue button, and lets your `FinalTrack` task drive. |
 

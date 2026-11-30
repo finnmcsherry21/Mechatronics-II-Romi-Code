@@ -95,6 +95,12 @@ class SimulationTests(unittest.TestCase):
         self.assertLess(abs(summary["final_pose"]["heading_deg"]), 5)
         self.assertTrue(summary["cup"]["in_target_circle"])
 
+    def test_wave_section_reaches_cp6(self):
+        sim = simulator.Simulation("wave_section", config=sim_config.build(REALISM="ideal"), echo=False)
+        summary = sim.run()["summary"]
+        self.assertEqual(summary["outcome"], "mission finished")
+        self.assertGreater(summary["mission_result"]["section_time_s"], 1.0)
+
     def test_simulation_leaves_robot_code_and_modules_alone(self):
         before = source_hashes()
         saved = {name: sys.modules.get(name) for name in ("pyb", "utime", "time", "gc", "micropython")}

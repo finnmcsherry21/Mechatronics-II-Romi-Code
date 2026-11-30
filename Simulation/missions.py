@@ -373,7 +373,8 @@ def final_track(robot):
 def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
                garage_entry=0.17, wall_stop=0.05, cross_follow=0.08, sensor_forward=0.075,
                cup_push=0.38, cup_speed=5.0, cp3_distance=0.10, loop_turn_deg=355.0,
-               gap_max=0.3, wave_speed=6.0, wave_kp=2.0, wave_with_line_controller=False,
+               gap_max=0.3, wave_speed=6.0, wave_kp=2.0, wave_turn_limit=1.2,
+               wave_with_line_controller=False,
                cusp_back=0.05, reverse_speed=5.0,
                spur_radius=0.2, final_back=0.10):
     """The whole course, starting at CP0 facing right.
@@ -490,7 +491,7 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
                 yield from robot.abort("line controller stopped on the wave/return")
             strength = robot.tape_strength() if abs(math.degrees(robot.heading())) < 30 else 1.0
         else:
-            strength = robot.tight_line_step(wave_speed, wave_kp)
+            strength = robot.tight_line_step(wave_speed, wave_kp, wave_turn_limit)
         if abs(math.degrees(robot.heading())) < 30:       # final straight, facing right
             lost = lost + 1 if strength < 0.5 else 0
             if lost >= 2:
@@ -515,7 +516,29 @@ def full_track(robot, speed=10.0, slow=6.0, lane_before=0.2, lane_yaw_gain=8.0,
     yield from _idle_forever()
 
 
+def wave_section(robot, wave_speed=6.0, wave_kp=2.0, wave_turn_limit=1.2, finish_x=0.2):
+    """CP5 to CP6 only (the wave), timed. Used by tune.py to pick speeds and gains.
+
+    Starts at CP5 facing left and uses the same line follower full_track uses
+    on the wave. Finishes when the robot centre passes CP6 (x <= finish_x).
+    """
+    robot.zero_heading()
+    robot.state = "wave CP5 -> CP6"
+    start_ms = robot.time.ticks_ms()
+    while True:
+        robot.tight_line_step(wave_speed, wave_kp, wave_turn_limit)
+        yield
+        x, _, _ = robot.true_pose()
+        if x <= finish_x:
+            elapsed = robot.time.ticks_diff(robot.time.ticks_ms(), start_ms) / 1000.0
+            robot.stop()
+            robot.finish("reached CP6 in {:.2f} s".format(elapsed), section_time_s=elapsed)
+            break
+    yield from _idle_forever()
+
+
 MISSIONS = {
+    "wave_section": {"function": wave_section, "start": "CP5", "duration": 30.0},
     "full_track": {"function": full_track, "start": "CP0", "duration": 150.0},
     "straight": {"function": straight, "start": "CP0", "duration": 10.0},
     "line_follow": {"function": line_follow, "start": "CP0", "duration": 15.0},

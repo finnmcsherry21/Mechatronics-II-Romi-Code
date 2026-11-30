@@ -1,0 +1,27 @@
+{
+  "note": "Written by Simulation/tune.py. sim.py video/live use these values.",
+  "gains": {
+    "velocity_kp": 0.2696,
+    "velocity_ki": 4.217
+  },
+  "full_track_args": {
+    "wave_speed": 13.83,
+    "wave_kp": 3.99,
+    "wave_turn_limit": 2.0
+  },
+  "wave_section_time_s": 2.24,
+  "full_track_time_s": 39.76,
+  "limits": {
+    "max_error_mm": 20.0,
+    "peg_margin_mm": 5.0,
+    "trials": 3,
+    "realism": "realistic"
+  },
+  "worst_trial": {
+    "outcome": "mission finished",
+    "collision": null,
+    "max_error_mm": 10.8,
+    "peg_clearance_mm": 7.9,
+    "weakest_tape": 1.0
+  }
+}
