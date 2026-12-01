@@ -51,7 +51,7 @@ import NEWgains
 gc.collect()
 import NEWtaskuser
 gc.collect()
-import cotask
+import NEWcotask as cotask  # use our copy, not the one built into the firmware
 gc.collect()
 import array
 gc.collect()
@@ -108,7 +108,7 @@ left_wheel_encoder = WheelEncoder(left_encoder_timer, direction=-1)
 right_wheel_encoder = WheelEncoder(right_encoder_timer, direction=-1)
 
 # Preallocate arrays for five seconds of 20 ms motor data.
-size = 250
+size = 100
 motor_log_position = make_float_log(size)
 motor_log_velocity = make_float_log(size)
 motor_log_time = make_float_log(size)
