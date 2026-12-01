@@ -8,6 +8,7 @@ class FinalTrack(TrackMoves):
     # NEWtrackmoves.py.
 
     def run(self):
+        self.multiplier = 1/3 # Scale down all speeds for the final track.
         while True:
             if self.state == 0:
                 # CP #0: Set the heading reference to absolute 0.
@@ -32,17 +33,17 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 1:
                 # CP #0: Line follow for 200 mm.
-                speed = 16.9
+                speed = 16.9 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 1.0
                 ki_line = 0.0
                 self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.distance_traveled(0.200, 0.010), 2)
+                self.advance_if_complete(self.distance_traveled(0.100, 0.010), 2)
 
             elif self.state == 2:
                 # CP #0: Change to the right lane.
-                speed = 14.3
+                speed = 14.3 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 1.0
@@ -54,7 +55,7 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 3:
                 # CP #1 and CP #2: High-gain, low-speed line follow to white.
-                speed = 11.0
+                speed = 11.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 1.6
@@ -66,8 +67,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 4:
                 # Rotate about the center to absolute heading 90 degrees.
-                left_speed = 4.0
-                right_speed = -4.0
+                left_speed = 4.0 * self.multiplier
+                right_speed = -4.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 direction = "CW"
@@ -78,8 +79,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 5:
                 # Drive forward 175 mm using dead reckoning.
-                left_speed = 6.0
-                right_speed = 6.0
+                left_speed = 6.0 * self.multiplier
+                right_speed = 6.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 self.dead_reckon(left_speed, right_speed, kp, ki)
@@ -87,8 +88,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 6:
                 # Rotate about the center to absolute heading 180 degrees.
-                left_speed = 4.0
-                right_speed = -4.0
+                left_speed = 4.0 * self.multiplier
+                right_speed = -4.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 direction = "CW"
@@ -99,8 +100,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 7:
                 # Drive forward until ultrasonic range is 50 mm.
-                left_speed = 6.0
-                right_speed = 6.0
+                left_speed = 6.0 * self.multiplier
+                right_speed = 6.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 target_distance = 0.050
@@ -110,8 +111,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 8:
                 # Rotate about the center to absolute heading 90 degrees.
-                left_speed = -6.76
-                right_speed = 6.76
+                left_speed = -6.76 * self.multiplier
+                right_speed = 6.76 * self.multiplier
                 kp = 0.375
                 ki = 4.8
                 direction = "CCW"
@@ -122,8 +123,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 9:
                 # Line follow until all sensors detect black.
-                speed = 10.14
-                kp = 0.1875
+                speed = 10.14 * self.multiplier
+                kp = 0.1875 * self.multiplier
                 ki = 3.75
                 kp_line = 1.0
                 ki_line = 0.0
@@ -134,8 +135,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 10:
                 # Rotate about the left wheel to absolute heading 0 degrees.
-                left_speed = 0.0
-                right_speed = 6.76
+                left_speed = 0.0 * self.multiplier
+                right_speed = 6.76 * self.multiplier
                 kp = 0.18
                 ki = 7.5
                 direction = "CCW"
@@ -146,8 +147,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 11:
                 # Drive forward 300 mm using dead reckoning.
-                left_speed = 8.45
-                right_speed = 8.45
+                left_speed = 8.45 * self.multiplier
+                right_speed = 8.45 * self.multiplier
                 kp = 0.18
                 ki = 7.5
                 self.dead_reckon(left_speed, right_speed, kp, ki)
@@ -157,7 +158,7 @@ class FinalTrack(TrackMoves):
                 # Rotate to absolute heading 0 degrees by the shortest direction.
                 current_heading, _, _ = self.imu_sensor.euler()
                 heading_error = (0.0 - current_heading + math.pi) % (2 * math.pi) - math.pi
-                left_speed = 6.76 if heading_error >= 0 else -6.76
+                left_speed = 6.76 * self.multiplier if heading_error >= 0 else -6.76 * self.multiplier
                 right_speed = -left_speed
                 kp = 0.18
                 ki = 7.5
@@ -169,8 +170,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 12:
                 # Drive backward 300 mm using dead reckoning.
-                left_speed = -8.45
-                right_speed = -8.45
+                left_speed = -8.45 * self.multiplier
+                right_speed = -8.45 * self.multiplier
                 kp = 0.1875
                 ki = 7.5
                 self.dead_reckon(left_speed, right_speed, kp, ki)
@@ -178,8 +179,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 13:
                 # Rotate about the left wheel to absolute heading 90 degrees.
-                left_speed = 0.0
-                right_speed = -6.76
+                left_speed = 0.0 * self.multiplier
+                right_speed = -6.76 * self.multiplier
                 kp = 0.1875
                 ki = 7.5
                 direction = "CW"
@@ -191,8 +192,8 @@ class FinalTrack(TrackMoves):
             elif self.state == 13.5:
                 # Drive forward 40 mm so the sensors are off the cross line
                 # (LineSensorArray stops the motors on solid black).
-                left_speed = 6.0
-                right_speed = 6.0
+                left_speed = 6.0 * self.multiplier
+                right_speed = 6.0 * self.multiplier
                 kp = 0.1875
                 ki = 7.5
                 self.dead_reckon(left_speed, right_speed, kp, ki)
@@ -200,7 +201,7 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 14:
                 # Line follow until all sensors detect white.
-                speed = 10.14
+                speed = 10.14 * self.multiplier
                 kp = 0.1875
                 ki = 7.5
                 kp_line = 2.0
@@ -212,8 +213,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 15:
                 # Rotate about the right wheel to absolute heading 180 degrees.
-                left_speed = 6.76
-                right_speed = 0.0
+                left_speed = 6.76 * self.multiplier
+                right_speed = 0.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 direction = "CW"
@@ -224,7 +225,7 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 16:
                 # Line follow once around the loop (turned 360 degrees).
-                speed = 10.0
+                speed = 10.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 2.56
@@ -236,8 +237,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 17:
                 # Drive forward 100 mm using dead reckoning.
-                left_speed = 10.14
-                right_speed = 10.14
+                left_speed = 10.14 * self.multiplier
+                right_speed = 10.14 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 self.dead_reckon(left_speed, right_speed, kp, ki)
@@ -249,7 +250,7 @@ class FinalTrack(TrackMoves):
                 # the inside end of the sensor bar (the bar rides outside the
                 # curve and the wheels stay on the tape). Each part ends when
                 # the heading reaches the steepest point of the next slope.
-                speed = 5.0
+                speed = 5.0 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 kp_line = 1.0
@@ -284,13 +285,15 @@ class FinalTrack(TrackMoves):
                 if switch_heading is not None and \
                         self.heading_reached(switch_heading, heading_tolerance):
                     self.wave_part += 1
+                    print("State 18: Wave part {} done, starting part {}".format(
+                        self.wave_part - 1, self.wave_part))
                 if switch_heading is None:
                     self.advance_if_complete(self.all_white(0.50, 3), 27)
 
             elif self.state == 27:
                 # CP #7: Reverse along a 0.2 m radius arc until facing down (90 degrees).
-                left_speed = -4.63
-                right_speed = -9.67
+                left_speed = -4.63 * self.multiplier
+                right_speed = -9.67 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 final_heading = math.pi / 2
@@ -301,8 +304,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 27.5:
                 # Reverse 100 mm into the start box.
-                left_speed = -5.5
-                right_speed = -5.5
+                left_speed = -5.5 * self.multiplier
+                right_speed = -5.5 * self.multiplier
                 kp = 0.1875
                 ki = 3.75
                 self.dead_reckon(left_speed, right_speed, kp, ki)
@@ -310,8 +313,8 @@ class FinalTrack(TrackMoves):
 
             elif self.state == 27.75:
                 # Rotate counterclockwise about the center to face right (0 degrees).
-                left_speed = -6.76
-                right_speed = 6.76
+                left_speed = -6.76 * self.multiplier
+                right_speed = 6.76 * self.multiplier
                 kp = 0.48
                 ki = 4.688
                 direction = "CCW"

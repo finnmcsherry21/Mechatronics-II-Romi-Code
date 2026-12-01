@@ -10,11 +10,11 @@
 #    start box, face right) and save a real-time video plus plots and data in
 #    a new folder under Simulation/output/:
 
-# python Simulation/sim.py video
+#    python Simulation/sim.py video
 #
 # 2. SEE VIDEO LIVE: same full-track run, played back live in a window:
 
-# python Simulation/sim.py live
+#    python Simulation/sim.py live
 #
 # 3. GENERATE BEST GAINS AND SPEEDS: tune the speed, motor PI gains and line
 #    gains of EVERY state (1-18) for the fastest full-track time that never
@@ -24,7 +24,7 @@
 #    to Simulation/best_settings.json, which commands 1 and 2 then use
 #    (takes about 8 minutes on 20 cores; add --quick for a rough 3-minute version):
 
-# python Simulation/sim.py tune --quick
+#    python Simulation/sim.py tune --quick
 #
 # (First time on a new PC: python -m pip install matplotlib numpy)
 # =============================================================================
@@ -100,7 +100,7 @@ if chip_id != 0xA0:
     print("Warning: BNO055 chip ID is incorrect. Check IMU wiring before driving.")
 
 # Ultrasonic sensor setup
-ultrasonic_sensor = UltrasonicSensor(trigger_pin="PINHERE",echo_pin="PINHERE")
+ultrasonic_sensor = UltrasonicSensor(trigger_pin=Pin.cpu.C8, echo_pin=Pin.cpu.C9)
 
 
 gc.collect()

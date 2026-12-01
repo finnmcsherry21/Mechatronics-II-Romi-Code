@@ -165,6 +165,7 @@ class TrackMoves:
         self.line_sensor_array.stop_on_solid_black = False
         self.line_sensor_array.center_sensor = center
         if self._profile_state != self.state:
+            print("State {}: Line following at {:.2f} rad/s".format(self.state, speed))
             self.left_motor_task.set_gains(kp, ki)
             self.right_motor_task.set_gains(kp, ki)
             self.left_motor_task.start(speed, continuous=True)
@@ -179,6 +180,7 @@ class TrackMoves:
     def lane_change(self, speed, kp, ki, kp_line, ki_line, direction, yaw_rate_gain):
         started = self._profile_state != self.state
         if started:
+            print("State {}: Lane changing {} at {:.2f} rad/s".format(self.state, direction, speed))
             self.left_motor_task.set_gains(kp, ki)
             self.right_motor_task.set_gains(kp, ki)
             self.left_motor_task.start(speed, continuous=True)
@@ -192,10 +194,15 @@ class TrackMoves:
             self.line_controller.lane_switch_controller.yaw_rate_gain = yaw_rate_gain
             self._lane_change_started = self.line_controller.request_lane_switch(
                 -1 if direction == "right" else 1)
+            if not self._lane_change_started:
+                print("State {}: Lane change did NOT start, still line following".format(self.state))
 
 
     def dead_reckon(self, left_speed, right_speed, kp, ki):
         if self._profile_state != self.state:
+            print("State {}: Driving {} (left {:.2f}, right {:.2f} rad/s)".format(
+                self.state, "backward" if left_speed + right_speed < 0 else "forward",
+                left_speed, right_speed))
             if self.line_controller is not None and self.line_controller.enabled:
                 self.line_controller.disable()
             self.left_motor_task.set_gains(kp, ki)
@@ -209,6 +216,8 @@ class TrackMoves:
 
     def rotate(self, left_speed, right_speed, kp, ki, direction):
         if self._profile_state != self.state:
+            print("State {}: Rotating {} (left {:.2f}, right {:.2f} rad/s)".format(
+                self.state, direction, left_speed, right_speed))
             if self.line_controller is not None and self.line_controller.enabled:
                 self.line_controller.disable()
             self.left_motor_task.set_gains(kp, ki)
@@ -222,6 +231,7 @@ class TrackMoves:
 
     def ultrasonic_approach(self, left_speed, right_speed, kp, ki):
         if self._profile_state != self.state:
+            print("State {}: Driving toward the wall (ultrasonic)".format(self.state))
             if self.line_controller is not None and self.line_controller.enabled:
                 self.line_controller.disable()
             self.left_motor_task.set_gains(kp, ki)
@@ -245,4 +255,5 @@ class TrackMoves:
     def advance_if_complete(self, complete, next_state):
         if complete:
             self.stop()
+            print(f"State {self.state} complete. Advancing to state {next_state}.")
             self.state = next_state
