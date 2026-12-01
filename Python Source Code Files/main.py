@@ -51,7 +51,7 @@ import NEWgains
 gc.collect()
 import NEWtaskuser
 gc.collect()
-import NEWcotask as cotask  # use our copy, not the one built into the firmware
+import cotask
 gc.collect()
 import array
 gc.collect()
