@@ -1,11 +1,12 @@
 import math
 import time
-from NEWtrackmoves import TrackMoves, UltrasonicSensor
+from NEWtrackmoves import TrackMoves
+from NEWendconditions import UltrasonicSensor
 
 
 class FinalTrack(TrackMoves):
-    # The track as states. Motion types and end conditions are in
-    # NEWtrackmoves.py.
+    # The track as states. Motion types are in NEWtrackmoves.py and end
+    # conditions in NEWendconditions.py.
 
     def run(self):
         self.multiplier = 1/3 # Scale down all speeds for the final track.
@@ -124,7 +125,7 @@ class FinalTrack(TrackMoves):
             elif self.state == 9:
                 # Line follow until all sensors detect black.
                 speed = 10.14 * self.multiplier
-                kp = 0.1875 * self.multiplier
+                kp = 0.1875
                 ki = 3.75
                 kp_line = 1.0
                 ki_line = 0.0
