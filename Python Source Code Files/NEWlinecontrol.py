@@ -286,7 +286,7 @@ class LineController:
 
         correction = self.line_proportional_gain * self.line_error + \
             self.line_integral_gain * self.line_integral
-        maximum_correction = 0.5 * abs(self.velocity_setpoint)
+        maximum_correction = 0.9 * abs(self.velocity_setpoint)
         correction = max(-maximum_correction, min(maximum_correction, correction))
 
         if self.line_integral_gain and abs(correction) >= maximum_correction:

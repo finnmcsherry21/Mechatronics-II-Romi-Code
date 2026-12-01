@@ -69,6 +69,7 @@ class FinalTrack:
         self.countdown_number = 0
         self.countdown_next_ms = 0
         self._turn_state = None
+        self.wave_part = 0
         self._last_heading = 0.0
 
 
@@ -153,8 +154,11 @@ class FinalTrack:
         return self.line_sensor_array.line_detected()
 
     # Motion profiles with required parameters
-    def line_follow(self, speed, kp, ki, kp_line, ki_line):
+    def line_follow(self, speed, kp, ki, kp_line, ki_line, center=6.0):
+        # center: which sensor the line is held under (6 = middle,
+        # lower = toward sensor 1 on the left, higher = toward sensor 13).
         self.line_sensor_array.stop_on_solid_black = False
+        self.line_sensor_array.center_sensor = center
         if self._profile_state != self.state:
             self.left_motor_task.set_gains(kp, ki)
             self.right_motor_task.set_gains(kp, ki)
@@ -499,104 +503,48 @@ class FinalTrack:
                 self.advance_if_complete(self.distance_traveled(0.100, 0.010), 18)
 
             elif self.state == 18:
-                # Line follow until all sensors detect white.
-                speed = 8.8
+                # CP #5 to CP #7: the wave and the return, as one line follow.
+                # The towers sit inside every curve, so the line is held toward
+                # the inside end of the sensor bar (the bar rides outside the
+                # curve and the wheels stay on the tape). Each part ends when
+                # the heading reaches the steepest point of the next slope.
+                speed = 5.0
                 kp = 0.1875
                 ki = 3.75
-                kp_line = 2.56
-                ki_line = 0.1
-                threshold = 0.50
-                consecutive_samples = 3
-                self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.all_white(threshold, consecutive_samples), 19)
-
-            elif self.state == 19:
-                # Rotate counterclockwise about center until a line is found.
-                left_speed = -6.76
-                right_speed = 6.76
-                kp = 0.1875
-                ki = 3.75
-                direction = "CCW"
-                self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(self.line_found(), 20)
-
-            elif self.state == 20:
-                # Line follow until all sensors detect white.
-                speed = 8.8
-                kp = 0.1875
-                ki = 3.75
-                kp_line = 2.56
-                ki_line = 0.1
-                threshold = 0.50
-                consecutive_samples = 3
-                self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.all_white(threshold, consecutive_samples), 21)
-
-            elif self.state == 21:
-                # Rotate clockwise about center until a line is found.
-                left_speed = 6.76
-                right_speed = -6.76
-                kp = 0.1875
-                ki = 3.75
-                direction = "CW"
-                self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(self.line_found(), 22)
-
-            elif self.state == 22:
-                # Line follow until all sensors detect white.
-                speed = 8.8
-                kp = 0.1875
-                ki = 3.75
-                kp_line = 2.56
-                ki_line = 0.1
-                threshold = 0.50
-                consecutive_samples = 3
-                self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.all_white(threshold, consecutive_samples), 23)
-
-            elif self.state == 23:
-                # Rotate counterclockwise about center until a line is found.
-                left_speed = -6.76
-                right_speed = 6.76
-                kp = 0.1875
-                ki = 3.75
-                direction = "CCW"
-                self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(self.line_found(), 24)
-
-            elif self.state == 24:
-                # Line follow until all sensors detect white.
-                speed = 8.8
-                kp = 0.1875
-                ki = 3.75
-                kp_line = 2.56
-                ki_line = 0.1
-                threshold = 0.50
-                consecutive_samples = 3
-                self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.all_white(threshold, consecutive_samples), 25)
-
-            elif self.state == 25:
-                # Rotate clockwise about center until a line is found.
-                left_speed = 6.76
-                right_speed = -6.76
-                kp = 0.1875
-                ki = 3.75
-                direction = "CW"
-                self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(self.line_found(), 26)
-
-            elif self.state == 26:
-                # Line follow until all sensors detect white.
-                speed = 8.8
-                kp = 0.1875
-                ki = 3.75
-                kp_line = 2.56
-                ki_line = 0.1
-                threshold = 0.50
-                consecutive_samples = 3
-                self.line_follow(speed, kp, ki, kp_line, ki_line)
-                self.advance_if_complete(self.all_white(threshold, consecutive_samples), 27)
+                kp_line = 1.0
+                ki_line = 0.0
+                heading_tolerance = math.radians(5)
+                if self.wave_part == 0:
+                    # Right curve: up the first slope.
+                    center = 8.0
+                    switch_heading = math.radians(215)
+                elif self.wave_part == 1:
+                    # Left curve: over the first peak.
+                    center = 4.0
+                    switch_heading = math.radians(145)
+                elif self.wave_part == 2:
+                    # Right curve: through the trough.
+                    center = 8.0
+                    switch_heading = math.radians(215)
+                elif self.wave_part == 3:
+                    # Left curve: over the second peak.
+                    center = 4.0
+                    switch_heading = math.radians(145)
+                elif self.wave_part == 4:
+                    # Into CP #6 and the two return arcs: no towers here, so
+                    # keep the line centred until facing right (0 degrees).
+                    center = 6.0
+                    switch_heading = 0.0
+                else:
+                    # Straight: the CP #7 line.
+                    center = 6.0
+                    switch_heading = None
+                self.line_follow(speed, kp, ki, kp_line, ki_line, center)
+                if switch_heading is not None and \
+                        self.heading_reached(switch_heading, heading_tolerance):
+                    self.wave_part += 1
+                if switch_heading is None:
+                    self.advance_if_complete(self.all_white(0.50, 3), 27)
 
             elif self.state == 27:
                 # CP #7: Reverse along a 0.2 m radius arc until facing down (90 degrees).
