@@ -54,6 +54,7 @@ class LineSensorArray:
         self.calibration_black_values = None
         self.calibration_stage = 0
         self.center_sensor = 6.0
+        self.stop_on_solid_black = True  # FinalTrack turns this off while line following
         self.line_detect_threshold = 0.10
 
         if log_time is None or log_centroid is None or log_line_error is None:
@@ -186,7 +187,7 @@ class LineSensorArray:
             self.log_line_error[self.log_index] = line_error
             self.log_index += 1
 
-        if all(value > 0.25 for value in normalized_values):
+        if self.stop_on_solid_black and all(value > 0.25 for value in normalized_values):
             print("Solid black detected. Stopping motors.")
             line_controller.stop()
             self.stop_logging()
