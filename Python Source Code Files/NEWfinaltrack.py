@@ -291,8 +291,7 @@ class FinalTrack:
                 direction = "right"
                 yaw_rate_gain = 8.0
                 self.lane_change(speed, kp, ki, kp_line, ki_line, direction, yaw_rate_gain)
-                self.advance_if_complete(
-                    self._lane_change_started and not self.line_controller.lane_switch_active, 3)
+                self.advance_if_complete(self._lane_change_started and not self.line_controller.lane_switch_active, 3)
 
             elif self.state == 3:
                 # CP #1 and CP #2: High-gain, low-speed line follow to white.
@@ -316,8 +315,7 @@ class FinalTrack:
                 final_heading = math.pi / 2
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 5)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 5)
 
             elif self.state == 5:
                 # Drive forward 175 mm using dead reckoning.
@@ -338,29 +336,18 @@ class FinalTrack:
                 final_heading = math.pi
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 7)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 7)
 
             elif self.state == 7:
                 # Drive forward until ultrasonic range is 50 mm.
-                if self.ultrasonic_sensor is None or \
-                        getattr(self.ultrasonic_sensor, "trigger_pin", None) == "PINHERE" or \
-                        getattr(self.ultrasonic_sensor, "echo_pin", None) == "PINHERE":
-                    self.abort_track("ultrasonic sensor is not configured")
-                    yield
-                    continue
                 left_speed = 6.0
                 right_speed = 6.0
                 kp = 0.1875
                 ki = 3.75
+                target_distance = 0.050
+                distance_tolerance = 0.005
                 self.ultrasonic_approach(left_speed, right_speed, kp, ki)
-                try:
-                    wall_reached = self.wall_distance(0.050, 0.005)
-                except (OSError, ValueError) as error:
-                    self.abort_track(error)
-                    yield
-                    continue
-                self.advance_if_complete(wall_reached, 8)
+                self.advance_if_complete(self.wall_distance(target_distance, distance_tolerance), 8)
 
             elif self.state == 8:
                 # Rotate about the center to absolute heading 90 degrees.
@@ -372,8 +359,7 @@ class FinalTrack:
                 final_heading = math.pi / 2
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 9)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 9)
 
             elif self.state == 9:
                 # Line follow until all sensors detect black.
@@ -397,8 +383,7 @@ class FinalTrack:
                 final_heading = 0.0
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 11)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 11)
 
             elif self.state == 11:
                 # Drive forward 300 mm using dead reckoning.
@@ -421,8 +406,7 @@ class FinalTrack:
                 final_heading = 0.0
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 12)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 12)
 
             elif self.state == 12:
                 # Drive backward 300 mm using dead reckoning.
@@ -443,8 +427,7 @@ class FinalTrack:
                 final_heading = math.pi / 2
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 13.5)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 13.5)
 
             elif self.state == 13.5:
                 # Drive forward 40 mm so the sensors are off the cross line
@@ -478,8 +461,7 @@ class FinalTrack:
                 final_heading = math.pi
                 heading_tolerance = math.radians(2)
                 self.rotate(left_speed, right_speed, kp, ki, direction)
-                self.advance_if_complete(
-                    self.heading_reached(final_heading, heading_tolerance), 16)
+                self.advance_if_complete(self.heading_reached(final_heading, heading_tolerance), 16)
 
             elif self.state == 16:
                 # Line follow once around the loop (turned 360 degrees).
