@@ -7,19 +7,15 @@ import time
 
 
 class UltrasonicSensor:
-    def __init__(self, trigger_pin, echo_pin, timeout_us=30000):
-        self.trigger_pin = trigger_pin
-        self.echo_pin = echo_pin
+    def __init__(self, trigger_pin, echo_pin, timeout_us=12000):
+        self.trigger = Pin(trigger_pin, mode=Pin.OUT_PP)
+        self.echo = Pin(echo_pin, mode=Pin.IN)
         self.timeout_us = timeout_us
-        self.trigger = None
-        self.echo = None
+        self.trigger.low()
+        self.distance_m = None      # latest reading; None = no echo yet
 
     def read_distance_m(self):
-        if self.trigger is None:
-            self.trigger = Pin(self.trigger_pin, mode=Pin.OUT_PP)
-            self.echo = Pin(self.echo_pin, mode=Pin.IN)
-        self.trigger.low()
-        time.sleep_us(2)
+        # One ping. Returns metres, or None if no echo came back in time.
         self.trigger.high()
         time.sleep_us(10)
         self.trigger.low()
@@ -27,15 +23,19 @@ class UltrasonicSensor:
         start_time = time.ticks_us()
         while self.echo.value() == 0:
             if time.ticks_diff(time.ticks_us(), start_time) > self.timeout_us:
-                raise OSError("Ultrasonic echo start timed out")
-
+                return None
         pulse_start = time.ticks_us()
         while self.echo.value() == 1:
             if time.ticks_diff(time.ticks_us(), pulse_start) > self.timeout_us:
-                raise OSError("Ultrasonic echo end timed out")
+                return None
+        return time.ticks_diff(time.ticks_us(), pulse_start) * 343.0 / 2000000.0
 
-        pulse_width_us = time.ticks_diff(time.ticks_us(), pulse_start)
-        return pulse_width_us * 343.0 / 2000000.0
+    def run(self):
+        # Task: ping every period (80 ms in main.py), keep the latest reading.
+        while True:
+            self.distance_m = self.read_distance_m()
+            yield
+        
 
 
 def wrap_angle(angle):
@@ -72,12 +72,15 @@ class EndConditions:
             return self.current_distance_m >= distance_m - tolerance_m
         return self.current_distance_m <= distance_m + tolerance_m
 
-    def heading_reached(self, target_heading_rad, tolerance_rad):
+    def heading_reached(self, target_heading_rad, initial_heading_rad, tolerance_rad):
         heading, _, _ = self.imu_sensor.euler()
-        return abs(wrap_angle(heading - target_heading_rad)) <= tolerance_rad
+        abs_heading = heading - initial_heading_rad
+        return abs(wrap_angle(abs_heading - target_heading_rad)) <= tolerance_rad
 
     def wall_distance(self, target_distance_m, tolerance_m):
-        return self.ultrasonic_sensor.read_distance_m() <= target_distance_m + tolerance_m
+        distance = self.ultrasonic_sensor.distance_m
+        print("Ultrasonic distance:", distance)
+        return distance is not None and distance <= target_distance_m + tolerance_m    
 
     def turn_angle(self, angle_rad, tolerance_rad):
         # Add up the heading change since this state started (clockwise positive).

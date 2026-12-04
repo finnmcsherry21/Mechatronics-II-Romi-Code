@@ -41,6 +41,7 @@
 
 
 import gc
+from time import sleep
 
 gc.collect()
 from pyb import Pin, Timer, I2C
@@ -100,8 +101,7 @@ if chip_id != 0xA0:
     print("Warning: BNO055 chip ID is incorrect. Check IMU wiring before driving.")
 
 # Ultrasonic sensor setup
-ultrasonic_sensor = UltrasonicSensor(trigger_pin=Pin.cpu.C8, echo_pin=Pin.cpu.C9)
-
+ultrasonic_sensor = UltrasonicSensor(trigger_pin=Pin.cpu.C8, echo_pin=Pin.cpu.C9, timeout_us=12000)
 
 gc.collect()
 left_wheel_encoder = WheelEncoder(left_encoder_timer, direction=-1)
@@ -126,6 +126,7 @@ line_controller = LineController(left_motor_task, right_motor_task, line_sensor_
 user_interface = NEWtaskuser.TaskUser(left_motor_task, right_motor_task, line_controller, line_sensor_array, imu_sensor)
 final_track = FinalTrack(left_motor_task, right_motor_task, line_sensor_array, imu_sensor, ultrasonic_sensor, line_controller)
 gc.collect()
+
 
 
 try:
@@ -214,9 +215,18 @@ cotask.Task(user_interface.run(),
 cotask.task_list.append(
 cotask.Task(final_track.run(),
             name="Final Track Task",
-            priority=1,
+            priority=4,
             period=20,
             profile=True))
+
+cotask.task_list.append(
+cotask.Task(ultrasonic_sensor.run(),
+            name="Ultrasonic Sensor Task",
+            priority=2,
+            period=80,
+            profile=True))
+
+
 
 
 try:
