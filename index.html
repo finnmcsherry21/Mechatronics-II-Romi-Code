@@ -5,24 +5,104 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Autonomous Romi · Finn McSherry</title>
 <meta name="description" content="Autonomous Pololu Romi robot: MicroPython firmware on an STM32 with cascaded control, an observer, cooperative multitasking and a software-in-the-loop simulator.">
-<!-- This page renders README.md, so the site and the repository README never drift apart. -->
+<!-- The write-up below the hero is README.md, rendered in the browser, so the site and the README never drift apart. -->
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-light.min.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
 <link rel="stylesheet" href="interactive/style.css">
 <style>
-  main { max-width: 1000px; }
-  .markdown-body { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 32px 40px; font-size: 15.5px; }
-  .markdown-body img { border-radius: 6px; }
-  .markdown-body table img { max-width: 100%; }
-  .markdown-body .mermaid { background: #fff; text-align: center; margin: 16px 0; }
-  .markdown-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
-  .cta { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 0 0 18px; }
-  .cta a { display: block; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
-  .cta a:hover { border-color: var(--blue); }
-  .cta b { color: var(--blue); }
-  .cta span { display: block; color: var(--ink-2); font-size: 13.5px; margin-top: 2px; }
-  #loading { color: var(--ink-2); }
-  @media (max-width: 700px) { .markdown-body { padding: 18px; } }
+  /* ------------------------------------------------------------ hero */
+  .hero {
+    background:
+      radial-gradient(900px 420px at 85% -10%, var(--sky-100), transparent 70%),
+      linear-gradient(180deg, var(--sky-50), #fff 85%);
+    border-bottom: 1px solid var(--line);
+  }
+  .hero-inner {
+    max-width: 1160px; margin: 0 auto; padding: 56px 24px 48px;
+    display: grid; grid-template-columns: 1.05fr 1fr; gap: 44px; align-items: center;
+  }
+  .hero h1 { font-size: clamp(36px, 5.4vw, 58px); margin: 16px 0 14px; }
+  .hero h1 span { color: var(--sky-500); }
+  .hero p.sub { font-size: 18px; color: var(--ink-2); margin: 0 0 26px; max-width: 560px; }
+  .hero .by { font-weight: 600; color: var(--ink); }
+  .cta { display: flex; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px; text-decoration: none; font-weight: 600; font-size: 14.5px; white-space: nowrap;
+    padding: 11px 17px; border-radius: 999px; border: 1px solid var(--ink); transition: transform 0.15s, background 0.15s;
+  }
+  .btn:hover { transform: translateY(-1px); }
+  .btn.dark { background: var(--ink); color: #fff; }
+  .btn.light { background: #fff; color: var(--ink); border-color: var(--sky-200); }
+  .btn.light:hover { background: var(--sky-50); border-color: var(--sky-400); }
+  .hero figure { margin: 0; }
+  .hero figure img {
+    width: 100%; display: block; border-radius: 18px; background: #fff;
+    border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(19, 111, 174, 0.16);
+  }
+  .hero figcaption { font-size: 12.5px; color: var(--ink-2); margin-top: 10px; text-align: center; }
+  .stats {
+    max-width: 1160px; margin: -26px auto 0; padding: 0 24px; position: relative;
+    display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px;
+  }
+  .stats div {
+    background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 14px 16px;
+  }
+  .stats b { display: block; font-size: 24px; letter-spacing: -0.03em; }
+  .stats span { color: var(--ink-2); font-size: 13px; }
+
+  /* ------------------------------------------------------------ section jump bar */
+  .toc { display: flex; gap: 8px; flex-wrap: wrap; margin: 34px 0 8px; }
+  .toc a {
+    font-size: 13.5px; font-weight: 500; text-decoration: none; color: var(--ink);
+    padding: 6px 12px; border-radius: 999px; background: var(--sky-50); border: 1px solid var(--sky-100);
+  }
+  .toc a:hover { background: var(--sky-100); border-color: var(--sky-200); }
+
+  /* ------------------------------------------------------------ README body */
+  .markdown-body {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--ink); background: transparent; font-size: 16px; line-height: 1.7; max-width: 900px; margin: 0 auto;
+  }
+  .markdown-body h2 {
+    font-size: 28px; font-weight: 800; letter-spacing: -0.025em; border: 0; margin: 64px 0 16px; padding-top: 28px;
+    border-top: 1px solid var(--line); scroll-margin-top: 80px;
+  }
+  .markdown-body h2::before {
+    content: ""; display: block; width: 40px; height: 4px; border-radius: 4px; background: var(--sky-500); margin-bottom: 18px;
+  }
+  .markdown-body h3 { font-size: 19px; font-weight: 700; letter-spacing: -0.01em; margin-top: 34px; scroll-margin-top: 80px; }
+  .markdown-body hr { display: none; }
+  .markdown-body a { color: var(--sky-700); }
+  .markdown-body strong { color: var(--ink); }
+  .markdown-body table { display: table; width: 100%; border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; font-size: 14.5px; }
+  .markdown-body table th { background: var(--sky-50); font-weight: 600; }
+  .markdown-body table th, .markdown-body table td { border: 0; border-bottom: 1px solid var(--line); padding: 10px 14px; }
+  .markdown-body table tr { background: #fff; border: 0; }
+  .markdown-body table tr:nth-child(2n) { background: #fbfdff; }
+  .markdown-body table tr:last-child td { border-bottom: 0; }
+  .markdown-body code { background: var(--sky-50); border-radius: 6px; font-size: 85%; color: #0c3d61; }
+  .markdown-body pre { background: #0b0d10; border-radius: 12px; padding: 16px 18px; }
+  .markdown-body pre code { background: transparent; color: #e6edf3; }
+  .markdown-body img { border-radius: 12px; border: 1px solid var(--line); background: #fff; }
+  .markdown-body table img { border: 0; border-radius: 8px; }
+  .markdown-body em { color: var(--ink-2); }
+  .markdown-body details {
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; margin: 16px 0; background: #fff;
+  }
+  .markdown-body details summary { cursor: pointer; font-weight: 600; color: var(--sky-700); }
+  .markdown-body .mermaid {
+    background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px; text-align: center; margin: 18px 0;
+  }
+  .markdown-body .katex-display {
+    overflow-x: auto; overflow-y: hidden; padding: 14px 8px; background: var(--sky-50); border-radius: 12px;
+  }
+  #loading { color: var(--ink-2); text-align: center; padding: 40px; }
+
+  @media (max-width: 900px) {
+    .hero-inner { grid-template-columns: 1fr; padding-top: 36px; }
+    .stats { grid-template-columns: repeat(2, 1fr); margin-top: 16px; }
+  }
 </style>
 </head>
 <body>
@@ -31,16 +111,44 @@
   <a href="index.html" class="active">Portfolio</a>
   <a href="interactive/replay.html">Full-course replay</a>
   <a href="interactive/lane-change.html">Lane-change playground</a>
-  <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">Source on GitHub</a>
+  <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">GitHub</a>
 </header>
-<main>
-  <div class="cta">
-    <a href="interactive/replay.html"><b>▶ Full-course replay</b><span>Scrub through a simulated run and see wheel speeds, line error, heading and all 13 line sensors at every moment.</span></a>
-    <a href="interactive/lane-change.html"><b>⇄ Lane-change playground</b><span>Change the IMU yaw-rate gain, speed and turn rate, and watch the S-curve succeed or fail.</span></a>
-    <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code"><b>⌥ Source code on GitHub</b><span>Firmware, simulator, tests and this write-up.</span></a>
+
+<section class="hero">
+  <div class="hero-inner">
+    <div>
+      <span class="eyebrow">ME 4305 Mechatronics II · Cal Poly · Fall 2026</span>
+      <h1>Autonomous Romi:<br><span>real-time control</span> on a microcontroller</h1>
+      <p class="sub">A differential-drive robot that runs an obstacle course on its own, with MicroPython firmware written from the timer and register level up. <span class="by">By Finn McSherry.</span></p>
+      <div class="cta">
+        <a class="btn dark" href="interactive/replay.html">▶ Watch the replay</a>
+        <a class="btn light" href="interactive/lane-change.html">Lane-change playground</a>
+        <a class="btn light" href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">View the code</a>
+      </div>
+    </div>
+    <figure>
+      <img src="docs/images/sim_full_track.gif" alt="Simulated Romi running the full course">
+      <figcaption>Simulated full-course run (simulation, not hardware)</figcaption>
+    </figure>
   </div>
-  <article class="markdown-body" id="content"><p id="loading">Loading…</p></article>
+</section>
+<div class="stats">
+  <div><b>26</b><span>state course sequence</span></div>
+  <div><b>6</b><span>cooperative real-time tasks</span></div>
+  <div><b>20 ms</b><span>control-loop period</span></div>
+  <div><b>13</b><span>channel line sensor</span></div>
+  <div><b>3-state</b><span>observer with disturbance estimate</span></div>
+</div>
+
+<main>
+  <nav class="toc" id="toc"></nav>
+  <article class="markdown-body" id="content"><p id="loading">Loading the write-up…</p></article>
 </main>
+
+<footer class="site">
+  <span>© 2026 Finn McSherry · ME 4305 Mechatronics II, Cal Poly.</span>
+  <span><a href="interactive/replay.html">Replay</a><a href="interactive/lane-change.html">Playground</a><a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">GitHub</a></span>
+</footer>
 
 <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
@@ -61,9 +169,28 @@ function fixLinks(root) {
   root.querySelectorAll("a[href]").forEach((a) => {
     const href = a.getAttribute("href");
     if (href === SELF || href === SELF.slice(0, -1)) { a.closest("p, li")?.remove(); return; }
+    if (href.startsWith(SELF)) { a.setAttribute("href", href.slice(SELF.length)); return; }
     if (/^(https?:|#|mailto:)/.test(href) || /\.(png|jpe?g|gif|html)$/i.test(href)) return;
     const isFile = /\.[a-z0-9]+$/i.test(href);
     a.href = REPO + (isFile ? "/blob/main/" : "/tree/main/") + href.replace(/^\.\//, "");
+  });
+}
+
+function trimIntro(root) {
+  // The hero already shows the title and byline, so drop them from the README copy.
+  const h1 = root.querySelector("h1");
+  if (h1) { const by = h1.nextElementSibling; if (by && by.tagName === "P" && /McSherry/.test(by.textContent)) by.remove(); h1.remove(); }
+}
+
+function buildToc(root) {
+  const toc = document.getElementById("toc");
+  root.querySelectorAll("h2").forEach((h) => {
+    const text = h.textContent.replace(/^\d+\.\s*/, "");
+    h.id = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const a = document.createElement("a");
+    a.href = "#" + h.id;
+    a.textContent = text.split(":")[0];
+    toc.appendChild(a);
   });
 }
 
@@ -71,13 +198,22 @@ const md = await (await fetch("README.md", { cache: "no-cache" })).text();
 const el = document.getElementById("content");
 el.innerHTML = marked.parse(renderMath(md), { gfm: true });
 fixLinks(el);
+trimIntro(el);
+buildToc(el);
 el.querySelectorAll("pre code.language-mermaid").forEach((code) => {
   const div = document.createElement("div");
   div.className = "mermaid";
   div.textContent = code.textContent;
   code.parentElement.replaceWith(div);
 });
-mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+mermaid.initialize({
+  startOnLoad: false, theme: "base", securityLevel: "strict",
+  themeVariables: {
+    fontFamily: "Inter, sans-serif", primaryColor: "#e3f2fd", primaryBorderColor: "#3aa6eb",
+    primaryTextColor: "#0b0d10", lineColor: "#5a6472", secondaryColor: "#f3f9fe", tertiaryColor: "#ffffff",
+    clusterBkg: "#f3f9fe", clusterBorder: "#c4e3fa",
+  },
+});
 await mermaid.run({ nodes: el.querySelectorAll(".mermaid") });
 if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
 </script>

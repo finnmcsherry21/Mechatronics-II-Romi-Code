@@ -334,6 +334,34 @@ Hardware demonstrations so far: [IMU testing](https://youtube.com/shorts/m9fV6bM
 
 ---
 
+## 9. Where these skills go next
+
+The Romi is small, but almost nothing on it is specific to a two-wheeled robot. Each layer is a building block that shows up again in bigger machines. These are projects I would like to build with what I learned here. They are plans, not finished work.
+
+| Skill from this project | Where it carries over | What transfers directly |
+| --- | --- | --- |
+| Motor drivers, 20 kHz PWM, quadrature encoders, wheel-speed PI | **Robotic arm joints**, camera gimbals, conveyor drives | Each arm joint is the same loop: a driver, an encoder, and a PI controller with anti-windup and voltage limits, with a position loop on top. |
+| First-order motor model from step tests (Km, τ) | Sizing motors and gearboxes for an arm or a cart | Measure the plant first, then design the controller from numbers instead of guessing gains on the hardware. |
+| Observer with a disturbance state | **Payload and collision detection on an arm**, sensorless load estimation | The disturbance estimate is a measure of "unexpected torque". On an arm it can show a picked-up load or contact with a person, without a force sensor. |
+| Cascaded loops (heading or line, then wheel speed) | **Drone attitude and rate loops**, CNC and 3D-printer axes | Fast inner loop, slower outer loop, each tuned on its own. Quadcopters and machine axes are built the same way. |
+| IMU yaw-rate control and dead reckoning | **Self-balancing robot**, drone stabilization, gait tracking in wearables | Reading a BNO055 over I²C, handling heading wrap, and integrating rate into position, with a clear sense of how fast drift builds up. |
+| Calibrated 13-channel reflectance array and centroid | Agricultural row following, warehouse AGVs, web and edge guiding in manufacturing | Per-sensor white/black calibration and a weighted centroid are the standard way to turn an array into one position signal. |
+| Ultrasonic ranging inside a state machine | Obstacle stops on mobile robots, tank and bin level sensing | Timing echoes without blocking the other tasks, and treating "no echo" as its own case. |
+| Cooperative multitasking with priorities and periods | Battery management systems, IoT sensor nodes, wearable firmware | Splitting work into short, non-blocking tasks with fixed periods, and profiling them when a high-priority task starves the rest. |
+| A 26-state course sequencer | **Pick-and-place cells**, automated test fixtures, lab automation | Each step is a motion type plus an end condition, and every state prints its name and progress, so a failed run shows exactly where it stopped. |
+| Software-in-the-loop simulator running the real firmware | **Digital twins**, hardware-in-the-loop test rigs | Running the actual code against a model to test gains and logic before the hardware exists, then checking where the model and reality disagree. |
+| Fixing `MemoryError` on the STM32 (split modules, `gc.collect()`, preallocated `array` logs) | Low-cost embedded products | Planning RAM use up front and keeping logs fixed-size, which matters on any small microcontroller. |
+
+### Three projects I'd build next
+
+**Desktop robotic arm (4 to 6 DOF).** Each joint gets the Romi motor stack: driver, encoder, a PI velocity loop and a position loop on top. A disturbance observer on each joint would watch for unexpected torque, which could flag a dropped part or a collision and stop the arm. A state machine like the course sequencer would run pick-and-place jobs, and I would tune the joint gains in a simulator before running the real arm.
+
+**Self-balancing two-wheeled robot.** The same chassis idea with an unstable plant. The IMU pitch angle and rate feed a balance loop, which commands the wheel-speed loops I already have. It is a direct step up from this project: the cascaded structure stays the same, and the outer loop has to be much faster and more robust.
+
+**Autonomous crop-row rover.** Line following grows into row following: an array of sensors (or a camera) finds the row, the IMU holds heading across gaps, and ultrasonic or ToF sensors stop the rover for obstacles. The cooperative scheduler and the state machine would handle the field routine: follow the row, turn at the end, and switch to the next row, much like the lane change on the course.
+
+---
+
 ## Repository layout
 
 | Path | Contents |
