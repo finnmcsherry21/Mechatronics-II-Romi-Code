@@ -178,15 +178,16 @@ I discretized it with a zero-order hold at T = 20 ms (augment first, then discre
 
 The disturbance row of A<sub>o</sub> is [0, −116.4, 1] and of B<sub>o</sub> is [0, 116.4], so d̂ integrates the position innovation (θ − θ̂). This is integral action inside the estimator, so a constant unmodeled torque gets absorbed instead of biasing ω̂.
 
-| Observer poles vs plant poles | Simulink plant + observer subsystem |
-| --- | --- |
-| ![Poles](docs/images/matlab_observer_poles.png) | ![Simulink observer](docs/images/simulink_plant_and_observer.png) |
+![Simulink plant and observer subsystem](docs/images/simulink_plant_and_observer.png)
+*Simulink plant and observer subsystem: the motor model, then the integrator and encoder quantization, then the discrete observer (A<sub>o</sub>, B<sub>o</sub>).*
 
 **Checking it in Simulink.** I used the course's Simulink template with my parameters. It runs three identical PI loops on the motor model, including encoder (2π/1440 rad) and PWM quantization, and each loop uses a different speed estimate: a finite difference, a 5-sample moving average, or the observer. After the 0.3 s transient, the RMS velocity-estimate error was **0.073 rad/s** for the finite difference, **0.050 rad/s** for the moving average, and **0.006 rad/s** for the observer. The moving average also lags badly during the step, with errors up to 1.07 rad/s. These numbers are from simulation; the model does not include static friction.
 
-| Estimate error, three estimators | PI loop closed on the observer estimate |
-| --- | --- |
-| ![Estimator error](docs/images/matlab_estimator_error.png) | ![Observer step](docs/images/matlab_observer_step.png) |
+![Simulink estimator errors](docs/images/simulink_estimator_errors.png)
+*Simulink Data Inspector: true minus estimated wheel speed (rad/s) over 1 s, all three panels on the same scale. From the top: finite difference, 5-sample moving average, observer.*
+
+![Simulink observer loop](docs/images/simulink_observer_loop.png)
+*Simulink Data Inspector: a 2 rad/s step with the PI loop closed on the observer estimate. Top: setpoint, true speed and observer estimate (rad/s). Bottom: limited motor command (V).*
 
 <details><summary>Top-level Simulink model (three estimators side by side)</summary>
 
