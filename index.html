@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autonomous Romi · Finn McSherry</title>
+<meta name="description" content="Autonomous Pololu Romi robot: MicroPython firmware on an STM32 with cascaded control, an observer, cooperative multitasking and a software-in-the-loop simulator.">
+<!-- This page renders README.md, so the site and the repository README never drift apart. -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/github-markdown-css@5.8.1/github-markdown-light.min.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<link rel="stylesheet" href="interactive/style.css">
+<style>
+  main { max-width: 1000px; }
+  .markdown-body { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 32px 40px; font-size: 15.5px; }
+  .markdown-body img { border-radius: 6px; }
+  .markdown-body table img { max-width: 100%; }
+  .markdown-body .mermaid { background: #fff; text-align: center; margin: 16px 0; }
+  .markdown-body .katex-display { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
+  .cta { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin: 0 0 18px; }
+  .cta a { display: block; text-decoration: none; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
+  .cta a:hover { border-color: var(--blue); }
+  .cta b { color: var(--blue); }
+  .cta span { display: block; color: var(--ink-2); font-size: 13.5px; margin-top: 2px; }
+  #loading { color: var(--ink-2); }
+  @media (max-width: 700px) { .markdown-body { padding: 18px; } }
+</style>
+</head>
+<body>
+<header class="site">
+  <span class="brand">Autonomous Romi</span>
+  <a href="index.html" class="active">Portfolio</a>
+  <a href="interactive/replay.html">Full-course replay</a>
+  <a href="interactive/lane-change.html">Lane-change playground</a>
+  <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">Source on GitHub</a>
+</header>
+<main>
+  <div class="cta">
+    <a href="interactive/replay.html"><b>▶ Full-course replay</b><span>Scrub through a simulated run and see wheel speeds, line error, heading and all 13 line sensors at every moment.</span></a>
+    <a href="interactive/lane-change.html"><b>⇄ Lane-change playground</b><span>Change the IMU yaw-rate gain, speed and turn rate, and watch the S-curve succeed or fail.</span></a>
+    <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code"><b>⌥ Source code on GitHub</b><span>Firmware, simulator, tests and this write-up.</span></a>
+  </div>
+  <article class="markdown-body" id="content"><p id="loading">Loading…</p></article>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.esm.min.mjs";
+
+const REPO = "https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code";
+const SELF = "https://finnmcsherry21.github.io/Mechatronics-II-Romi-Code/";
+
+function renderMath(md) {
+  // Display math ($$ ... $$) is turned into KaTeX HTML before Markdown parsing.
+  return md.replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) =>
+    "\n<div class=\"math\">" + katex.renderToString(tex.trim(), { displayMode: true, throwOnError: false }) + "</div>\n");
+}
+
+function fixLinks(root) {
+  // Repository files (.md, .py, folders) open on GitHub; images and pages on this site stay local.
+  root.querySelectorAll("a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (href === SELF || href === SELF.slice(0, -1)) { a.closest("p, li")?.remove(); return; }
+    if (/^(https?:|#|mailto:)/.test(href) || /\.(png|jpe?g|gif|html)$/i.test(href)) return;
+    const isFile = /\.[a-z0-9]+$/i.test(href);
+    a.href = REPO + (isFile ? "/blob/main/" : "/tree/main/") + href.replace(/^\.\//, "");
+  });
+}
+
+const md = await (await fetch("README.md", { cache: "no-cache" })).text();
+const el = document.getElementById("content");
+el.innerHTML = marked.parse(renderMath(md), { gfm: true });
+fixLinks(el);
+el.querySelectorAll("pre code.language-mermaid").forEach((code) => {
+  const div = document.createElement("div");
+  div.className = "mermaid";
+  div.textContent = code.textContent;
+  code.parentElement.replaceWith(div);
+});
+mermaid.initialize({ startOnLoad: false, theme: "neutral", securityLevel: "strict" });
+await mermaid.run({ nodes: el.querySelectorAll(".mermaid") });
+if (location.hash) document.getElementById(decodeURIComponent(location.hash.slice(1)))?.scrollIntoView();
+</script>
+</body>
+</html>

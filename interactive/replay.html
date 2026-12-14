@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Romi full-course replay (simulation)</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .track-wrap { position: relative; }
+  #track { aspect-ratio: 2.4 / 0.9; border-radius: 6px; }
+  #slider { flex: 1 1 300px; }
+  #time { font-variant-numeric: tabular-nums; min-width: 92px; }
+  #phase { height: 34px; cursor: pointer; }
+  #charts { height: 470px; cursor: crosshair; }
+  #sensors { height: 64px; }
+  .state-name { font-weight: 650; }
+</style>
+</head>
+<body>
+<header class="site">
+  <span class="brand">Autonomous Romi</span>
+  <a href="../index.html">Portfolio</a>
+  <a href="replay.html" class="active">Full-course replay</a>
+  <a href="lane-change.html">Lane-change playground</a>
+  <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">Source on GitHub</a>
+</header>
+<main>
+  <h1>Full-course replay</h1>
+  <p class="lede">This is a recorded <b>simulation</b>, not hardware. The robot's MicroPython firmware runs unmodified in my PC simulator: its scheduler, motor and line controllers, and lane change. The simulator's full-course mission steps through the course using the same motor tasks, IMU and ultrasonic sensor. The firmware is the version from Nov 30, 2026. Press play or drag the slider. The plots underneath show what the controllers saw and commanded at every moment. Click a phase in the strip above the plots, or click anywhere on a plot, to jump there.</p>
+
+  <div class="card">
+    <div class="track-wrap"><canvas id="track"></canvas></div>
+    <div class="controls" style="margin-top:10px">
+      <button id="play" class="primary">▶ Play</button>
+      <label class="muted">Speed
+        <select id="speed"><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select>
+      </label>
+      <input id="slider" type="range" min="0" max="1" step="1" value="0" aria-label="time">
+      <span id="time">0.00 s</span>
+    </div>
+    <div class="legend" style="margin-top:8px">
+      <span style="--c:#257de0">path so far</span>
+      <span class="dash" style="--c:#9aa3ad">path still to come</span>
+      <span style="--c:#f47230">robot (arrow = heading)</span>
+      <span style="--c:#191919">line-sensor bar (darker = more tape seen)</span>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card stat"><div class="label">State</div><div class="value state-name" id="s-state" style="font-size:16px">–</div></div>
+    <div class="card stat"><div class="label">Left / right wheel (rad/s)</div><div class="value" id="s-wheels">–</div></div>
+    <div class="card stat"><div class="label">Line error (sensor widths)</div><div class="value" id="s-line">–</div></div>
+    <div class="card stat"><div class="label">IMU heading</div><div class="value" id="s-head">–</div></div>
+    <div class="card stat"><div class="label">Ultrasonic range</div><div class="value" id="s-us">–</div></div>
+  </div>
+
+  <div class="card">
+    <h2>What the 13-channel line sensor sees right now</h2>
+    <canvas id="sensors"></canvas>
+    <p class="muted" style="margin:6px 0 0">Each cell is one reflectance sensor, left to right across the bar: black = tape under it, white = floor. The line controller steers to keep the dark spot at its target sensor (the middle one, #7, on normal line following).</p>
+  </div>
+
+  <div class="card">
+    <h2>Signals over the whole run</h2>
+    <canvas id="phase"></canvas>
+    <canvas id="charts"></canvas>
+    <div class="legend" style="margin-top:8px">
+      <span style="--c:#257de0">left wheel, measured</span>
+      <span class="dash" style="--c:#257de0">left setpoint</span>
+      <span style="--c:#f47230">right wheel, measured</span>
+      <span class="dash" style="--c:#f47230">right setpoint</span>
+      <span style="--c:#00b894">line error / heading</span>
+    </div>
+    <p class="note">Simulated, not measured. The motor model uses my measured K<sub>m</sub> = 3.52 rad/(s·V) and τ = 42.8 ms. The simulated robot has random motor and wheel mismatch, friction and start-pose error. Line error only updates while line following; between those states it holds its last value. The real robot runs this course slower than this simulated run (see the portfolio page).</p>
+  </div>
+</main>
+<div class="tooltip" id="tip"></div>
+
+<script>
+const COLORS = { blue: "#257de0", orange: "#f47230", aqua: "#00b894", ink: "#191919", ink2: "#666666", grid: "#eceef1", future: "#9aa3ad" };
+const $ = (id) => document.getElementById(id);
+let D, N, idx = 0, playing = false, lastFrame = null, simTime = 0;
+const bg = new Image();
+bg.src = "../docs/images/track_bg.png";
+
+function fitCanvas(canvas) {
+  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(r.width * dpr);
+  canvas.height = Math.round(r.height * dpr);
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+
+function indexAt(t) {          // first sample at or after time t
+  let lo = 0, hi = N - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (D.t[m] < t) lo = m + 1; else hi = m; }
+  return lo;
+}
+
+// ---------------------------------------------------------------- phases
+let phases = [];
+function buildPhases() {
+  let start = 0;
+  for (let i = 1; i <= N; i++) {
+    if (i === N || D.state[i] !== D.state[start]) {
+      const name = D.state[start];
+      if (name !== "start" && name !== "done") phases.push({ name, a: start, b: i - 1, num: name.split(" ")[0] });
+      start = i;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- track view
+function drawTrack() {
+  const { ctx, w, h } = fitCanvas($("track"));
+  const W = D.track.width, H = D.track.height;
+  const X = (x) => (x / W) * w, Y = (y) => h - (y / H) * h, S = w / W;
+  ctx.clearRect(0, 0, w, h);
+  if (bg.complete) ctx.drawImage(bg, 0, 0, w, h);
+  // future path
+  ctx.setLineDash([4, 4]); ctx.strokeStyle = COLORS.future; ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let i = idx; i < N; i += 2) { i === idx ? ctx.moveTo(X(D.x[i]), Y(D.y[i])) : ctx.lineTo(X(D.x[i]), Y(D.y[i])); }
+  ctx.stroke(); ctx.setLineDash([]);
+  // past path
+  ctx.strokeStyle = COLORS.blue; ctx.lineWidth = 2.5; ctx.lineJoin = "round";
+  ctx.beginPath();
+  for (let i = 0; i <= idx; i++) { i === 0 ? ctx.moveTo(X(D.x[i]), Y(D.y[i])) : ctx.lineTo(X(D.x[i]), Y(D.y[i])); }
+  ctx.stroke();
+  // cup
+  ctx.fillStyle = "rgba(140, 90, 60, 0.85)";
+  ctx.beginPath(); ctx.arc(X(D.cup_x[idx]), Y(D.cup_y[idx]), D.robot.cup_radius * S, 0, 2 * Math.PI); ctx.fill();
+  // robot body
+  const x = D.x[idx], y = D.y[idx], th = D.theta[idx], R = D.robot.body_radius;
+  ctx.fillStyle = "rgba(244, 114, 48, 0.28)"; ctx.strokeStyle = COLORS.orange; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(X(x), Y(y), R * S, 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  // heading arrow
+  const hx = x + Math.cos(th) * R * 1.35, hy = y + Math.sin(th) * R * 1.35;
+  ctx.strokeStyle = COLORS.orange; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(X(x), Y(y)); ctx.lineTo(X(hx), Y(hy)); ctx.stroke();
+  // sensor bar: 13 dots, 4 mm pitch, 75 mm ahead of the axle, index 0 on the robot's left
+  const fx = Math.cos(th), fy = Math.sin(th), lx = -Math.sin(th), ly = Math.cos(th);
+  for (let k = 0; k < 13; k++) {
+    const off = (6 - k) * 0.004 * 1.6;  // spread 1.6x so the dots stay visible at this scale
+    const sx = x + fx * 0.075 + lx * off, sy = y + fy * 0.075 + ly * off;
+    const v = D.sensors[idx][k], g = Math.round(255 * (1 - v));
+    ctx.fillStyle = `rgb(${g},${g},${g})`; ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.arc(X(sx), Y(sy), Math.max(2.2, 0.0035 * S), 0, 2 * Math.PI); ctx.fill(); ctx.stroke();
+  }
+}
+
+// ---------------------------------------------------------------- sensor strip
+function drawSensors() {
+  const { ctx, w, h } = fitCanvas($("sensors"));
+  ctx.clearRect(0, 0, w, h);
+  const gap = 4, cw = (w - gap * 12) / 13, s = D.sensors[idx];
+  for (let k = 0; k < 13; k++) {
+    const g = Math.round(255 * (1 - s[k])), x0 = k * (cw + gap);
+    ctx.fillStyle = `rgb(${g},${g},${g})`; ctx.strokeStyle = "#cfd3d8"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.roundRect(x0, 0, cw, h - 18, 4); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = COLORS.ink2; ctx.font = "11px system-ui"; ctx.textAlign = "center";
+    ctx.fillText("#" + (k + 1), x0 + cw / 2, h - 4);
+  }
+}
+
+// ---------------------------------------------------------------- charts
+const PANELS = [
+  { title: "Wheel speed (rad/s)", min: -11, max: 21, series: [
+      { key: "setpoint_left", color: COLORS.blue, dash: true }, { key: "meas_left", color: COLORS.blue },
+      { key: "setpoint_right", color: COLORS.orange, dash: true }, { key: "meas_right", color: COLORS.orange }] },
+  { title: "Line error (sensor widths, + = line right of target)", min: -5, max: 5, series: [{ key: "line_error", color: COLORS.aqua }] },
+  { title: "IMU heading (degrees, clockwise)", min: 0, max: 360, series: [{ key: "head_deg", color: COLORS.aqua, wrap: true }] },
+];
+const PAD = { l: 44, r: 10, t: 18, b: 22 };
+let chartGeom = null;
+
+function drawCharts() {
+  const { ctx, w, h } = fitCanvas($("charts"));
+  ctx.clearRect(0, 0, w, h);
+  const T = D.t[N - 1], ph = (h - PAD.b) / PANELS.length;
+  const X = (t) => PAD.l + (t / T) * (w - PAD.l - PAD.r);
+  chartGeom = { X, T, w, h, ph };
+  PANELS.forEach((p, n) => {
+    const top = n * ph + PAD.t, bot = (n + 1) * ph - 8;
+    const Y = (v) => bot - ((v - p.min) / (p.max - p.min)) * (bot - top);
+    // phase bands
+    phases.forEach((q, j) => { if (j % 2) { ctx.fillStyle = "#f4f5f7"; ctx.fillRect(X(D.t[q.a]), top, X(D.t[q.b]) - X(D.t[q.a]), bot - top); } });
+    // grid + y ticks
+    ctx.strokeStyle = COLORS.grid; ctx.lineWidth = 1; ctx.fillStyle = COLORS.ink2; ctx.font = "11px system-ui"; ctx.textAlign = "right";
+    const ticks = [p.min, (p.min + p.max) / 2, p.max];
+    if (p.min < 0 && p.max > 0) ticks.splice(1, 1, 0);
+    ticks.forEach((v) => { ctx.beginPath(); ctx.moveTo(PAD.l, Y(v)); ctx.lineTo(w - PAD.r, Y(v)); ctx.stroke(); ctx.fillText(Math.round(v), PAD.l - 6, Y(v) + 4); });
+    ctx.textAlign = "left"; ctx.fillStyle = COLORS.ink; ctx.font = "600 12px system-ui";
+    ctx.fillText(p.title, PAD.l, top - 5);
+    // series
+    p.series.forEach((s) => {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.dash ? 1.2 : 1.6; ctx.setLineDash(s.dash ? [4, 3] : []);
+      ctx.globalAlpha = s.dash ? 0.75 : 1;
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const v = Math.max(p.min, Math.min(p.max, D[s.key][i]));
+        const jump = s.wrap && i && Math.abs(D[s.key][i] - D[s.key][i - 1]) > 180;  // heading wrapped 360 -> 0
+        (i && !jump) ? ctx.lineTo(X(D.t[i]), Y(v)) : ctx.moveTo(X(D.t[i]), Y(v));
+      }
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    });
+  });
+  // x axis
+  ctx.fillStyle = COLORS.ink2; ctx.font = "11px system-ui"; ctx.textAlign = "center";
+  for (let t = 0; t <= T; t += 5) ctx.fillText(t + " s", X(t), h - 6);
+  // cursor
+  ctx.strokeStyle = COLORS.ink; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(X(D.t[idx]), PAD.t - 4); ctx.lineTo(X(D.t[idx]), h - PAD.b); ctx.stroke();
+}
+
+function drawPhaseStrip() {
+  const { ctx, w, h } = fitCanvas($("phase"));
+  ctx.clearRect(0, 0, w, h);
+  const T = D.t[N - 1], X = (t) => PAD.l + (t / T) * (w - PAD.l - PAD.r);
+  phases.forEach((q, j) => {
+    const x0 = X(D.t[q.a]), x1 = X(D.t[q.b]), active = idx >= q.a && idx <= q.b;
+    ctx.fillStyle = active ? COLORS.blue : (j % 2 ? "#e6e9ee" : "#f0f2f5");
+    ctx.beginPath(); ctx.roundRect(x0 + 1, 4, Math.max(2, x1 - x0 - 2), h - 8, 4); ctx.fill();
+    if (x1 - x0 > 14) {
+      ctx.fillStyle = active ? "#fff" : COLORS.ink2; ctx.font = "600 11px system-ui"; ctx.textAlign = "center";
+      ctx.fillText(q.num, (x0 + x1) / 2, h / 2 + 4);
+    }
+  });
+}
+
+// ---------------------------------------------------------------- readouts
+function updateStats() {
+  const i = idx;
+  $("time").textContent = D.t[i].toFixed(2) + " s";
+  $("slider").value = i;
+  $("s-state").textContent = D.state[i];
+  $("s-wheels").textContent = D.meas_left[i].toFixed(1) + " / " + D.meas_right[i].toFixed(1);
+  $("s-line").textContent = D.line_enabled[i] ? D.line_error[i].toFixed(2) : "off";
+  $("s-head").textContent = D.head_deg[i].toFixed(0) + "°";
+  $("s-us").textContent = D.ultrasonic[i] < 0 ? "no echo" : (D.ultrasonic[i] * 1000).toFixed(0) + " mm";
+}
+
+function render() { drawTrack(); drawSensors(); drawPhaseStrip(); drawCharts(); updateStats(); }
+function seek(i) { idx = Math.max(0, Math.min(N - 1, i)); simTime = D.t[idx]; render(); }
+
+// ---------------------------------------------------------------- playback
+function tick(now) {
+  if (!playing) return;
+  if (lastFrame !== null) simTime += ((now - lastFrame) / 1000) * parseFloat($("speed").value);
+  lastFrame = now;
+  if (simTime >= D.t[N - 1]) { simTime = D.t[N - 1]; setPlaying(false); }
+  idx = indexAt(simTime);
+  render();
+  requestAnimationFrame(tick);
+}
+function setPlaying(on) {
+  playing = on; lastFrame = null;
+  $("play").textContent = on ? "❚❚ Pause" : "▶ Play";
+  if (on) { if (idx >= N - 1) seek(0); requestAnimationFrame(tick); }
+}
+
+// ---------------------------------------------------------------- hover + click
+const tip = $("tip");
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 12 + "px"; }
+function hideTip() { tip.style.display = "none"; }
+function chartIndexFromEvent(ev, canvas) {
+  const r = canvas.getBoundingClientRect(), x = ev.clientX - r.left;
+  const t = ((x - PAD.l) / (r.width - PAD.l - PAD.r)) * D.t[N - 1];
+  return indexAt(Math.max(0, Math.min(D.t[N - 1], t)));
+}
+$("charts").addEventListener("mousemove", (ev) => {
+  const i = chartIndexFromEvent(ev, $("charts"));
+  showTip(ev, `<b>${D.t[i].toFixed(2)} s</b> · ${D.state[i]}<br>` +
+    `left ${D.meas_left[i].toFixed(1)} (set ${D.setpoint_left[i].toFixed(1)}) rad/s<br>` +
+    `right ${D.meas_right[i].toFixed(1)} (set ${D.setpoint_right[i].toFixed(1)}) rad/s<br>` +
+    `line error ${D.line_enabled[i] ? D.line_error[i].toFixed(2) : "off"} · heading ${D.head_deg[i].toFixed(0)}°<br>` +
+    `<span class="muted">click to jump here</span>`);
+});
+$("charts").addEventListener("mouseleave", hideTip);
+$("charts").addEventListener("click", (ev) => { setPlaying(false); seek(chartIndexFromEvent(ev, $("charts"))); });
+$("phase").addEventListener("mousemove", (ev) => {
+  const i = chartIndexFromEvent(ev, $("phase"));
+  const q = phases.find((p) => i >= p.a && i <= p.b);
+  if (q) showTip(ev, `<b>${q.name}</b><br>${D.t[q.a].toFixed(1)}–${D.t[q.b].toFixed(1)} s · click to jump`); else hideTip();
+});
+$("phase").addEventListener("mouseleave", hideTip);
+$("phase").addEventListener("click", (ev) => {
+  const i = chartIndexFromEvent(ev, $("phase"));
+  const q = phases.find((p) => i >= p.a && i <= p.b);
+  if (q) { setPlaying(false); seek(q.a); }
+});
+$("play").addEventListener("click", () => setPlaying(!playing));
+$("slider").addEventListener("input", (ev) => { setPlaying(false); seek(parseInt(ev.target.value, 10)); });
+window.addEventListener("resize", render);
+document.addEventListener("keydown", (ev) => {
+  if (ev.code === "Space" && ev.target === document.body) { ev.preventDefault(); setPlaying(!playing); }
+});
+
+fetch("../docs/data/sim_full_track.json", { cache: "no-cache" }).then((r) => r.json()).then((data) => {
+  D = data; N = D.t.length;
+  D.head_deg = D.imu_heading.map((v) => (v * 180 / Math.PI) % 360);
+  $("slider").max = N - 1;
+  buildPhases();
+  bg.onload = render;
+  render();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Romi lane-change playground</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  .sliders { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 22px; }
+  .slider label { display: flex; justify-content: space-between; font-size: 13.5px; }
+  .slider label b { font-variant-numeric: tabular-nums; }
+  .slider input { width: 100%; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  #path { height: 330px; }
+  #yaw, #wheels { height: 220px; }
+  .verdict { font-size: 18px; font-weight: 700; }
+  .ok { color: #00875a; }
+  .bad { color: #d63031; }
+</style>
+</head>
+<body>
+<header class="site">
+  <span class="brand">Autonomous Romi</span>
+  <a href="../index.html">Portfolio</a>
+  <a href="replay.html">Full-course replay</a>
+  <a href="lane-change.html" class="active">Lane-change playground</a>
+  <a href="https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code">Source on GitHub</a>
+</header>
+<main>
+  <h1>Lane-change playground</h1>
+  <p class="lede">The lane change has no line to follow, so the robot turns off its line sensors and flies an S-curve on the IMU alone. It holds a commanded yaw rate toward the new lane, flips to the opposite rate halfway across, then hands back to line following. Move the sliders to see how the gain, speed and turn rate change the path. The logic is the firmware's <code>LaneSwitchController</code>, re-run in your browser.</p>
+
+  <div class="card">
+    <div class="presets" style="margin-bottom:12px">
+      <span class="muted">Try:</span>
+      <button data-k="0.1">Gain 0.1 (the real bug)</button>
+      <button data-k="2">Gain 2</button>
+      <button data-k="8">Gain 8 (used)</button>
+      <button data-k="20">Gain 20</button>
+      <span class="muted" style="margin-left:8px">Speed:</span>
+      <button data-v="14.3">14.3 rad/s (simulator-tuned)</button>
+      <button data-v="4.77">4.8 rad/s (real robot, ⅓ speed)</button>
+    </div>
+    <div class="sliders">
+      <div class="slider"><label>Yaw-rate gain K <b id="kv"></b></label><input id="k" type="range" min="-1" max="1.4" step="0.0001"></div>
+      <div class="slider"><label>Forward wheel speed <b id="vv"></b></label><input id="v" type="range" min="2" max="20" step="0.1"></div>
+      <div class="slider"><label>Commanded yaw rate <b id="rv"></b></label><input id="r" type="range" min="0.1" max="1.0" step="0.01"></div>
+      <div class="slider"><label>Line gain after landing <b id="lv"></b></label><input id="l" type="range" min="0" max="3" step="0.05"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>What to notice</h2>
+    <ul class="muted" style="margin:0; padding-left:18px">
+      <li><b>Gain 0.1:</b> the steering correction is tiny, so the robot barely turns and the 8 s timeout stops it. This is what happened on the real robot when the gain was accidentally left at 0.1.</li>
+      <li><b>Gain 2:</b> a proportional-only loop always settles short of the commanded rate (here about 0.17 of 0.35 rad/s). The S-curve gets wide, and it needs 1.3 m when the course only has about 1.1 m.</li>
+      <li><b>Gain 8:</b> the setting used. It still settles short (about 0.28 rad/s), but the curve fits, and the robot lands within a few millimetres of the new line.</li>
+      <li><b>Gain 20:</b> too aggressive for a loop that updates every 20 ms. The wheels chatter every tick, the steering sits at its ±50 % limit, and the robot never registers the full 0.20 m.</li>
+    </ul>
+  </div>
+
+  <div class="row">
+    <div class="card stat"><div class="label">Result</div><div class="verdict" id="o-verdict">–</div></div>
+    <div class="card stat"><div class="label">Time for the lane change</div><div class="value" id="o-time">–</div></div>
+    <div class="card stat"><div class="label">Forward distance used</div><div class="value" id="o-dist">–</div></div>
+    <div class="card stat"><div class="label">Heading when it lands</div><div class="value" id="o-head">–</div></div>
+    <div class="card stat"><div class="label">Line under sensor bar at landing</div><div class="value" id="o-bar">–</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Path seen from above (the robot drives left to right; sideways scale stretched)</h2>
+    <canvas id="path"></canvas>
+    <div class="legend" style="margin-top:6px">
+      <span style="--c:#257de0">first curve (toward the new lane)</span>
+      <span style="--c:#f47230">second curve (straightening out)</span>
+      <span style="--c:#00b894">line following again</span>
+      <span class="dash" style="--c:#9aa3ad">gain 8, 14.3 rad/s for comparison</span>
+      <span style="--c:#191919">tape</span>
+      <span class="dash" style="--c:#d63031">room available on the course</span>
+    </div>
+  </div>
+
+  <div class="row">
+    <div class="card"><h2>Yaw rate (rad/s)</h2><canvas id="yaw"></canvas>
+      <div class="legend" style="margin-top:6px"><span style="--c:#257de0">measured by the IMU</span><span class="dash" style="--c:#666">commanded</span></div>
+    </div>
+    <div class="card"><h2>Wheel speeds (rad/s)</h2><canvas id="wheels"></canvas>
+      <div class="legend" style="margin-top:6px"><span style="--c:#257de0">left</span><span style="--c:#f47230">right</span><span class="dash" style="--c:#666">setpoints</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>What is being simulated</h2>
+    <table class="data">
+      <tr><th>Piece</th><th>Model</th></tr>
+      <tr><td>Each wheel</td><td>Measured motor model, ω<sub>k+1</sub> = 0.627 ω<sub>k</sub> + 1.314 V<sub>k</sub> every 20 ms (K<sub>m</sub> = 3.52 rad/(s·V), τ = 42.8 ms), voltage limited to ±7.2 V</td></tr>
+      <tr><td>Wheel velocity loop</td><td>The firmware's PI with anti-windup, Kp = 0.1875, Ki = 3.75. Like the real encoder code, it sees each wheel's average speed over the last 20 ms.</td></tr>
+      <tr><td>Lane change</td><td>The firmware's <code>LaneSwitchController</code>: steering correction = K × (commanded − measured yaw rate), capped at ±50 % of the forward speed. Lateral offset is dead-reckoned from the wheel speeds and heading. It switches curves at 0.10 m, finishes at 0.20 m, and stops the robot after 8 s.</td></tr>
+      <tr><td>After landing</td><td>Line following: correction = line gain × error in sensor widths (4 mm each), capped at ±90 % of the speed. The line is lost if it is more than 26 mm off the bar center (the 13-sensor bar is 52 mm wide).</td></tr>
+      <tr><td>Robot</td><td>35 mm wheels, 141 mm track width, sensor bar 75 mm ahead of the axle</td></tr>
+      <tr><td>Not modeled</td><td>Wheel slip, IMU noise and bias, motor mismatch, battery sag, CPU timing. The full simulator includes most of these; this page is the ideal case, for intuition.</td></tr>
+    </table>
+  </div>
+</main>
+<div class="tooltip" id="tip"></div>
+
+<script>
+const C = { blue: "#257de0", orange: "#f47230", aqua: "#00b894", ink: "#191919", ink2: "#666666", grid: "#eceef1", ghost: "#9aa3ad" };
+const $ = (id) => document.getElementById(id);
+
+// ------------------------------------------------------------------ robot + firmware constants
+const DT = 0.02, A = 0.626698497253752, B = 1.314021289666794, VMAX = 7.2;
+const KP_W = 0.1875, KI_W = 3.75, R_W = 0.035, TRACK = 0.141, BAR_AHEAD = 0.075;
+const LANE = 0.20, TIMEOUT = 8.0, LEAD_IN = 0.5, FOLLOW_AFTER = 1.5;
+const BAR_HALF = 0.026, PITCH = 0.004;
+// On the game track the lane change starts at x = 0.31 m (as in the simulated run) and the
+// lower lane stays straight until x = 1.40 m, where it curves up toward CP2: 1.09 m of room.
+const ROOM = 1.09;
+
+function wheelPI(w, set, I) {           // NEWdrive.VelocityController.update
+  const e = set - w, p = KP_W * e, cand = I + e * DT, candV = p + KI_W * cand;
+  let allow = true;
+  if (candV > VMAX) allow = e < 0; else if (candV < -VMAX) allow = e > 0;
+  if (allow) I = cand;
+  const V = Math.max(-VMAX, Math.min(VMAX, p + KI_W * I));
+  return { V, I };
+}
+
+function simulate(K, v, r0, kLine, dir = -1) {   // dir -1 = lane to the right, as on the course
+  let x = 0, y = 0, psi = 0, wL = v, wR = v, mL = v, mR = v;  // m = encoder reading: average speed over the last 20 ms
+  let IL = (v / 3.52) / KI_W, IR = IL;          // integrators already at their straight-driving value
+  let phase = "lead", lat = 0, tStart = null, out = { t: [], x: [], y: [], phase: [], yaw: [], yawCmd: [], wL: [], wR: [], sL: [], sR: [] };
+  let result = null, landing = null;
+  const steps = Math.round((LEAD_IN + TIMEOUT + FOLLOW_AFTER) / DT);
+  for (let k = 0; k <= steps; k++) {
+    const t = k * DT;
+    const yaw = R_W * (wR - wL) / TRACK;         // ideal IMU, counter-clockwise positive
+    const fwd = R_W * (mL + mR) / 2;            // dead reckoning uses the encoder readings
+    let sL = v, sR = v, cmd = null;
+    if (phase === "lead" && t >= LEAD_IN) { phase = "out"; tStart = t; out.xStart = x; }
+    let lanePhase = phase;                       // phase used for this tick's command
+    if (phase === "out" || phase === "back") {
+      // Same order as LaneSwitchController.update: dead-reckon, command the
+      // current curve, THEN check whether to switch curves or finish.
+      lat += fwd * Math.sin(psi) * DT;
+      cmd = (phase === "out" ? dir : -dir) * r0;
+      const c = Math.max(-0.5 * Math.abs(v), Math.min(0.5 * Math.abs(v), K * (cmd - yaw)));
+      sL = v - c; sR = v + c;
+      if (phase === "out" && Math.abs(lat) >= LANE / 2) phase = "back";
+      else if (phase === "back" && Math.abs(lat) >= LANE) {
+        phase = "follow";
+        const barY = y + Math.sin(psi) * BAR_AHEAD, lane = dir * LANE;
+        landing = { t: t - tStart, dist: x - out.xStart, head: psi * 180 / Math.PI, bar: (barY - lane) };
+        sL = v; sR = v;                          // stop() hands back plain line-following setpoints
+      }
+      if ((phase === "out" || phase === "back") && t - tStart >= TIMEOUT) { phase = "stopped"; result = "timeout"; }
+    } else if (phase === "follow") {
+      const barY = y + Math.sin(psi) * BAR_AHEAD, off = barY - dir * LANE;
+      if (Math.abs(off) > BAR_HALF) { phase = "stopped"; result = result || "lost"; }
+      else {
+        const err = off / PITCH;                  // + = line toward the robot's right
+        const c = Math.max(-0.9 * v, Math.min(0.9 * v, kLine * err));
+        sL = v + c; sR = v - c;
+      }
+    }
+    if (phase === "stopped") { sL = 0; sR = 0; }
+    const l = wheelPI(mL, sL, IL), rr = wheelPI(mR, sR, IR);
+    IL = l.I; IR = rr.I;
+    out.t.push(t); out.x.push(x); out.y.push(y); out.phase.push(lanePhase); out.yaw.push(yaw); out.yawCmd.push(cmd);
+    out.wL.push(wL); out.wR.push(wR); out.sL.push(sL); out.sR.push(sR);
+    if (phase === "stopped" && (wL * wL + wR * wR) < 0.01) break;
+    if (phase === "follow" && t - tStart - landing.t > FOLLOW_AFTER) { result = result || "ok"; break; }
+    const wL0 = wL, wR0 = wR;
+    wL = A * wL + B * l.V; wR = A * wR + B * rr.V;
+    mL = (wL0 + wL) / 2; mR = (wR0 + wR) / 2;   // counts moved this period / 20 ms
+    const yawTrue = R_W * (wR - wL) / TRACK, fwdTrue = R_W * (wL + wR) / 2;
+    psi += yawTrue * DT; x += fwdTrue * Math.cos(psi) * DT; y += fwdTrue * Math.sin(psi) * DT;
+  }
+  out.result = result || "ok"; out.landing = landing;
+  return out;
+}
+
+// ------------------------------------------------------------------ drawing helpers
+function fit(canvas) {
+  const r = canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(r.width * dpr); canvas.height = Math.round(r.height * dpr);
+  const ctx = canvas.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: r.width, h: r.height };
+}
+function axes(ctx, w, h, pad, xr, yr, xlabel, ylabel, yticks) {
+  const X = (v) => pad.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - pad.l - pad.r);
+  const Y = (v) => h - pad.b - (v - yr[0]) / (yr[1] - yr[0]) * (h - pad.t - pad.b);
+  ctx.strokeStyle = C.grid; ctx.lineWidth = 1; ctx.fillStyle = C.ink2; ctx.font = "11px system-ui";
+  ctx.textAlign = "right";
+  yticks.forEach((v) => { ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke(); ctx.fillText(+v.toFixed(2), pad.l - 6, Y(v) + 4); });
+  ctx.textAlign = "center";
+  const step = niceStep(xr[1] - xr[0]);
+  for (let v = Math.ceil(xr[0] / step) * step; v <= xr[1] + 1e-9; v += step) ctx.fillText(+v.toFixed(2), X(v), h - pad.b + 15);
+  ctx.fillText(xlabel, (pad.l + w - pad.r) / 2, h - 2);
+  if (ylabel) { ctx.save(); ctx.translate(11, (pad.t + h - pad.b) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(ylabel, 0, 0); ctx.restore(); }
+  return { X, Y };
+}
+function niceStep(span) { const s = span / 6, p = Math.pow(10, Math.floor(Math.log10(s))); return [1, 2, 2.5, 5, 10].map((m) => m * p).find((m) => m >= s); }
+function line(ctx, xs, ys, X, Y, color, width = 2, dash = [], filter = null) {
+  ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineJoin = "round";
+  ctx.beginPath(); let started = false;
+  for (let i = 0; i < xs.length; i++) {
+    if (ys[i] === null || (filter && !filter(i))) { started = false; continue; }
+    if (!started) { ctx.moveTo(X(xs[i]), Y(ys[i])); started = true; } else ctx.lineTo(X(xs[i]), Y(ys[i]));
+  }
+  ctx.stroke(); ctx.setLineDash([]);
+}
+
+// ------------------------------------------------------------------ main render
+const ghost = simulate(8, 14.3, 0.35, 1.0);
+let current = null;
+function readParams() {
+  const K = Math.pow(10, parseFloat($("k").value));
+  return { K, v: parseFloat($("v").value), r0: parseFloat($("r").value), kLine: parseFloat($("l").value) };
+}
+function render() {
+  const p = readParams();
+  $("kv").textContent = p.K < 1 ? p.K.toFixed(2) : p.K.toFixed(1);
+  $("vv").textContent = p.v.toFixed(1) + " rad/s (" + (p.v * R_W).toFixed(2) + " m/s)";
+  $("rv").textContent = "±" + p.r0.toFixed(2) + " rad/s";
+  $("lv").textContent = p.kLine.toFixed(2);
+  const s = current = simulate(p.K, p.v, p.r0, p.kLine);
+
+  // readouts
+  let verdict = { ok: ["Landed on the new lane", "ok"], lost: ["Missed the line", "bad"], timeout: ["Timed out after 8 s, robot stops", "bad"] }[s.result];
+  if (s.result === "ok" && s.landing.dist > ROOM) verdict = ["Lands, but too late for the course", "bad"];
+  $("o-verdict").textContent = verdict[0]; $("o-verdict").className = "verdict " + verdict[1];
+  const L = s.landing;
+  $("o-time").textContent = L ? L.t.toFixed(2) + " s" : "–";
+  $("o-dist").textContent = L ? (L.dist * 100).toFixed(0) + " cm" : "–";
+  $("o-head").textContent = L ? Math.abs(L.head).toFixed(1) + "° off straight" : "–";
+  $("o-bar").textContent = L ? (Math.abs(L.bar) <= BAR_HALF ? (L.bar * 1000).toFixed(0) + " mm off center" : "outside the bar") : "–";
+
+  // path
+  {
+    const { ctx, w, h } = fit($("path"));
+    ctx.clearRect(0, 0, w, h);
+    const xmax = Math.max(1.6, Math.max(...s.x), Math.max(...ghost.x)) * 1.03;
+    const pad = { l: 48, r: 14, t: 12, b: 32 };
+    // sideways scale is stretched (about 3x) so the S-curve is easy to see
+    const { X, Y } = axes(ctx, w, h, pad, [0, xmax], [-0.3, 0.1], "forward distance (m)", "sideways (m)", [0.1, 0, -0.1, -0.2, -0.3]);
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 6; ctx.lineCap = "round";
+    [0, -LANE].forEach((yy) => { ctx.beginPath(); ctx.moveTo(X(0), Y(yy)); ctx.lineTo(X(xmax), Y(yy)); ctx.stroke(); });
+    ctx.lineCap = "butt";
+    ctx.fillStyle = C.ink2; ctx.textAlign = "left"; ctx.font = "12px system-ui";
+    ctx.fillText("start lane", X(0.02), Y(0) - 8); ctx.fillText("new lane (0.20 m to the right)", X(0.02), Y(-LANE) + 18);
+    line(ctx, ghost.x, ghost.y, X, Y, C.ghost, 1.6, [5, 4]);
+    const seg = (name, color) => line(ctx, s.x, s.y, X, Y, color, 3, [], (i) => s.phase[i] === name || (i > 0 && s.phase[i - 1] === name));
+    seg("lead", C.ink2); seg("out", C.blue); seg("back", C.orange); seg("follow", C.aqua);
+    seg("stopped", C.ink2);
+    const xr = s.xStart + ROOM;
+    ctx.strokeStyle = "#d63031"; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(X(xr), Y(0.09)); ctx.lineTo(X(xr), Y(-0.29)); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#d63031"; ctx.font = "12px system-ui"; ctx.textAlign = "right";
+    ctx.fillText("on the course, the lower lane curves away here", X(xr) - 6, Y(0.075));
+    const n = s.x.length - 1, th = Math.atan2(s.y[n] - s.y[Math.max(0, n - 3)], s.x[n] - s.x[Math.max(0, n - 3)]);
+    ctx.fillStyle = s.result === "ok" ? C.aqua : "#d63031";
+    ctx.beginPath(); ctx.arc(X(s.x[n]), Y(s.y[n]), 6, 0, 2 * Math.PI); ctx.fill();
+    if (s.result !== "ok") { ctx.fillStyle = "#d63031"; ctx.font = "600 12px system-ui"; ctx.fillText(s.result === "lost" ? "line lost, robot stops" : "timeout, robot stops", X(s.x[n]) + 9, Y(s.y[n]) - 8); }
+  }
+
+  // yaw rate
+  {
+    const { ctx, w, h } = fit($("yaw"));
+    ctx.clearRect(0, 0, w, h);
+    const tmax = s.t[s.t.length - 1], lim = Math.min(1.5, Math.max(0.5, p.r0 * 1.4, ...s.yaw.map(Math.abs)) * 1.05);
+    const { X, Y } = axes(ctx, w, h, { l: 44, r: 10, t: 10, b: 30 }, [0, tmax], [-lim, lim], "time (s)", null, [-lim, -p.r0, 0, p.r0, lim].map((v) => +v.toFixed(2)));
+    line(ctx, s.t, s.yawCmd, X, Y, C.ink2, 1.4, [5, 4]);
+    line(ctx, s.t, s.yaw, X, Y, C.blue, 2);
+  }
+  // wheels
+  {
+    const { ctx, w, h } = fit($("wheels"));
+    ctx.clearRect(0, 0, w, h);
+    const tmax = s.t[s.t.length - 1], top = Math.max(...s.sL, ...s.sR, ...s.wL, ...s.wR) * 1.1;
+    const { X, Y } = axes(ctx, w, h, { l: 44, r: 10, t: 10, b: 30 }, [0, tmax], [Math.min(0, ...s.wL, ...s.wR), top], "time (s)", null, [0, top / 2, top].map((v) => +v.toFixed(1)));
+    line(ctx, s.t, s.sL, X, Y, C.blue, 1.2, [5, 4]); line(ctx, s.t, s.sR, X, Y, C.orange, 1.2, [5, 4]);
+    line(ctx, s.t, s.wL, X, Y, C.blue, 2); line(ctx, s.t, s.wR, X, Y, C.orange, 2);
+  }
+}
+
+// ------------------------------------------------------------------ hover tooltips on the time charts
+const tip = $("tip");
+["yaw", "wheels"].forEach((id) => {
+  const cv = $(id);
+  cv.addEventListener("mousemove", (ev) => {
+    if (!current) return;
+    const r = cv.getBoundingClientRect(), tmax = current.t[current.t.length - 1];
+    const t = Math.max(0, Math.min(tmax, ((ev.clientX - r.left - 44) / (r.width - 54)) * tmax));
+    const i = Math.min(current.t.length - 1, Math.round(t / DT));
+    const ph = { lead: "line following", out: "first curve", back: "second curve", follow: "line following", stopped: "stopped" }[current.phase[i]];
+    tip.innerHTML = `<b>${current.t[i].toFixed(2)} s</b> · ${ph}<br>yaw rate ${current.yaw[i].toFixed(3)} rad/s` +
+      (current.yawCmd[i] !== null ? ` (cmd ${current.yawCmd[i].toFixed(2)})` : "") +
+      `<br>left ${current.wL[i].toFixed(1)} / right ${current.wR[i].toFixed(1)} rad/s`;
+    tip.style.display = "block"; tip.style.left = ev.clientX + 14 + "px"; tip.style.top = ev.clientY + 12 + "px";
+  });
+  cv.addEventListener("mouseleave", () => (tip.style.display = "none"));
+});
+
+// ------------------------------------------------------------------ controls
+function setK(k) { $("k").value = Math.log10(k); }
+setK(8); $("v").value = 14.3; $("r").value = 0.35; $("l").value = 1.0;
+["k", "v", "r", "l"].forEach((id) => $(id).addEventListener("input", render));
+document.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { setK(parseFloat(b.dataset.k)); render(); }));
+document.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => { $("v").value = b.dataset.v; render(); }));
+window.addEventListener("resize", render);
+render();
+</script>
+</body>
+</html>

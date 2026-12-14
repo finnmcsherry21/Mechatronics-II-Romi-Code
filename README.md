@@ -5,8 +5,7 @@
 
 A Pololu Romi differential-drive robot that runs a timed obstacle course on its own: line following, an IMU-guided lane change, a garage, an ultrasonic stop at a wall, a cup push, a full loop, and a wave section between towers, then back into the start box. All firmware is MicroPython on an STM32L476RG (Nucleo-64), written from the register and timer level up. There is no RTOS and no robotics library.
 
-<!-- TODO: Portfolio page link (GitHub Pages), e.g.
-**[Project portfolio page](https://finnmcsherry21.github.io/<repo>/)** · **[Source code (this repo)](https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code)** -->
+**[Project portfolio page](https://finnmcsherry21.github.io/Mechatronics-II-Romi-Code/)** · **[Interactive full-course replay](https://finnmcsherry21.github.io/Mechatronics-II-Romi-Code/interactive/replay.html)** · **[Lane-change playground](https://finnmcsherry21.github.io/Mechatronics-II-Romi-Code/interactive/lane-change.html)** · **[Source code (this repo)](https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code)**
 
 <!-- TODO: official full-course run video goes here -->
 
@@ -44,7 +43,7 @@ The strategy uses a small set of reusable **motion types** and a small set of **
 
 ```mermaid
 stateDiagram-v2
-    direction LR
+    direction TB
     [*] --> S0
     S0: 0 · Wait (record IMU heading reference)
     S0 --> S05: blue button (PC13)
@@ -297,6 +296,8 @@ A coordinate-descent tuner searched speeds and gains per course segment. It kept
 **Why the wave holds the line off center.** Eight simulated robots run the wave state at once, each with different settings, and towers fall over when hit. The legend tracks each robot's outcome. Holding the line under the center sensor ("Dead centre") clips a tower, because the chassis cuts inside each curve. Only two robots reach CP6, "Tuned" and "Speed demon". Both hold the line under sensor 4 or 8 instead of the center, so the chassis stays on the outside of each curve. A wider offset, a too-high line gain, or switching curves late all clip a tower.
 
 ![Wave race](docs/images/sim_wave_race.gif)
+
+**Try it yourself.** The [full-course replay](https://finnmcsherry21.github.io/Mechatronics-II-Romi-Code/interactive/replay.html) steps through the simulated run above, showing every signal and all 13 line sensors over time. The [lane-change playground](https://finnmcsherry21.github.io/Mechatronics-II-Romi-Code/interactive/lane-change.html) re-runs the firmware's lane-change logic in your browser using the measured motor model, so you can change the gain, speed and turn rate and see the result.
 
 *All figures in this section are simulation output, not hardware. The robustness and gain figures were run on the firmware as of Nov 30, 2026, the same version as the full-course run above.*
 
