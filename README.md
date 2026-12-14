@@ -286,6 +286,20 @@ A coordinate-descent tuner searched speeds and gains per course segment. It kept
 ![Simulated signals](docs/images/sim_full_track_signals.png)
 </details>
 
+**Will it work on a robot that isn't perfect?** The figure above is one robot. To see how sensitive the plan is, I ran the same firmware and settings on 30 randomized robots; each had its own motor-gain and wheel-radius mismatch, friction and start-pose error. 26 of 30 finished, taking 33.5–34.3 s and ending a median 24 mm (at most 35 mm) from the start point. All four failures happened at the same place: the robot came out of the lane change too far right and hit the garage wall. That points to the lane change as the weakest step, so it got the most attention on the real robot.
+
+![Robustness over 30 randomized robots](docs/images/sim_robustness_30_robots.png)
+
+**Why the lane-change gain matters.** On the real robot the lane change once did nothing at all, and the cause was a yaw-rate gain left at 0.1. The simulator shows the same failure, and why a higher gain is needed. With a proportional-only yaw-rate loop the measured rate settles short of the commanded ±0.35 rad/s, because a P loop with no integrator always leaves a steady-state error. At gain 2 the S-curve is too lazy: the robot overshoots the lower lane and hits the garage. At gain 8 the robot lands on the lane.
+
+![Lane change gain comparison](docs/images/sim_lane_change_gains.png)
+
+**Why the wave holds the line off center.** Eight simulated robots run the wave state at once, each with different settings, and towers fall over when hit. The legend tracks each robot's outcome. Holding the line under the center sensor ("Dead centre") clips a tower, because the chassis cuts inside each curve. Only two robots reach CP6, "Tuned" and "Speed demon". Both hold the line under sensor 4 or 8 instead of the center, so the chassis stays on the outside of each curve. A wider offset, a too-high line gain, or switching curves late all clip a tower.
+
+![Wave race](docs/images/sim_wave_race.gif)
+
+*All figures in this section are simulation output, not hardware. The robustness and gain figures were run on the firmware as of Nov 30, 2026, the same version as the full-course run above.*
+
 **How I used it, and its limits.** The simulator gave a starting point (gain ratios, which segments could go fast, how to get through the wave) and it caught logic bugs before any hardware run. The real robot still needed hand tuning. Final speeds are substantially lower than the simulator's optimum: several states scale speed by ⅓, and line gains were retuned on the track. The main gaps are CPU timing (see the starvation lesson above), carpet and tape reflectance, and real sensor noise. I treated simulator numbers as a first guess and never as the answer.
 
 ---
