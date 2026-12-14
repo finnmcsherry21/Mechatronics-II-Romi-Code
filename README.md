@@ -8,7 +8,13 @@ A Pololu Romi differential-drive robot that runs a timed obstacle course on its 
 <!-- TODO: Portfolio page link (GitHub Pages), e.g.
 **[Project portfolio page](https://finnmcsherry21.github.io/<repo>/)** · **[Source code (this repo)](https://github.com/finnmcsherry21/Mechatronics-II-Romi-Code)** -->
 
-<!-- TODO: official run video, e.g. [![Official run](docs/images/run_thumbnail.jpg)](https://youtu.be/...) -->
+<!-- TODO: official full-course run video goes here -->
+
+### Demonstration videos (hardware)
+
+| IMU testing | IR line-sensor testing | Line following |
+| :---: | :---: | :---: |
+| [![IMU testing](https://img.youtube.com/vi/m9fV6bM_3O8/hqdefault.jpg)](https://youtube.com/shorts/m9fV6bM_3O8) | [![IR sensor testing](https://img.youtube.com/vi/RjccSYLo_Yk/hqdefault.jpg)](https://youtube.com/shorts/RjccSYLo_Yk) | [![Line following](https://img.youtube.com/vi/WKRN5IU0Hq8/hqdefault.jpg)](https://youtube.com/shorts/WKRN5IU0Hq8) |
 
 | Area | What I built |
 | --- | --- |
@@ -164,7 +170,30 @@ A 3-state discrete Luenberger observer runs on every control pass. Its state is 
 
 $$\hat x_{k+1} = A_o\,\hat x_k + B_o\begin{bmatrix}V_k\\ \theta_k\end{bmatrix},\qquad \hat x = [\hat\omega,\ \hat\theta,\ \hat d]^T$$
 
-The disturbance row of A<sub>o</sub> is [0, −116.4, 1] and of B<sub>o</sub> is [0, 116.4], so d̂ integrates the position innovation (θ − θ̂). This is integral action inside the estimator, so a constant unmodeled torque gets absorbed instead of biasing ω̂. I placed the gains in MATLAB/Simulink (ζ = 0.9, settling time 0.3 s) and discretized at 20 ms. From the serial menu the robot can switch live between encoder feedback (`B`), observer feedback (`O`), and observer feedback with a discrete PI (`P`), for direct comparison.
+**Design, in MATLAB.** I started from the measured motor model augmented with a constant-disturbance state, where only the encoder angle is measured:
+
+$$\dot\omega = -\tfrac{1}{\tau}\omega + \tfrac{K_m}{\tau}V + d,\qquad \dot\theta = \omega,\qquad \dot d = 0,\qquad y = \theta$$
+
+I discretized it with a zero-order hold at T = 20 ms (augment first, then discretize), checked observability, and placed the observer error poles with `place`. For the poles I used a dominant pair with ζ = 0.9 and a 0.3 s settling time (ω<sub>n</sub> = 14.8 rad/s), plus a third pole at −40 s⁻¹. Mapped through z = e<sup>sT</sup>, they land at z = 0.76 ± 0.10j and 0.45, all well inside the unit circle. MATLAB prints A<sub>o</sub> = A<sub>d</sub> − LC<sub>d</sub> and B<sub>o</sub> = [B<sub>d</sub>, L] at full precision, and I pasted them into the firmware. Re-running the script today reproduces the matrices in `NEWobserver.py` exactly.
+
+The disturbance row of A<sub>o</sub> is [0, −116.4, 1] and of B<sub>o</sub> is [0, 116.4], so d̂ integrates the position innovation (θ − θ̂). This is integral action inside the estimator, so a constant unmodeled torque gets absorbed instead of biasing ω̂.
+
+| Observer poles vs plant poles | Simulink plant + observer subsystem |
+| --- | --- |
+| ![Poles](docs/images/matlab_observer_poles.png) | ![Simulink observer](docs/images/simulink_plant_and_observer.png) |
+
+**Checking it in Simulink.** I used the course's Simulink template with my parameters. It runs three identical PI loops on the motor model, including encoder (2π/1440 rad) and PWM quantization, and each loop uses a different speed estimate: a finite difference, a 5-sample moving average, or the observer. After the 0.3 s transient, the RMS velocity-estimate error was **0.073 rad/s** for the finite difference, **0.050 rad/s** for the moving average, and **0.006 rad/s** for the observer. The moving average also lags badly during the step, with errors up to 1.07 rad/s. These numbers are from simulation; the model does not include static friction.
+
+| Estimate error, three estimators | PI loop closed on the observer estimate |
+| --- | --- |
+| ![Estimator error](docs/images/matlab_estimator_error.png) | ![Observer step](docs/images/matlab_observer_step.png) |
+
+<details><summary>Top-level Simulink model (three estimators side by side)</summary>
+
+![Simulink model](docs/images/simulink_estimator_comparison_model.png)
+</details>
+
+The same Kp = 0.1875 V·s/rad and Ki = 3.75 V/rad used in Simulink are the starting motor gains on the robot. From the serial menu the robot can switch live between encoder feedback (`B`), observer feedback (`O`), and observer feedback with a discrete PI (`P`), for direct comparison on hardware.
 
 ### Outer loop: line following
 
@@ -278,6 +307,8 @@ A coordinate-descent tuner searched speeds and gains per course segment. It kept
 ---
 
 ## 8. Results
+
+Hardware demonstrations so far: [IMU testing](https://youtube.com/shorts/m9fV6bM_3O8), [IR line-sensor testing](https://youtube.com/shorts/RjccSYLo_Yk), [line following](https://youtube.com/shorts/WKRN5IU0Hq8). A video of the full course run is coming.
 
 <!-- TODO: fill in from the official run and other trials. Keep it factual:
 | Trial | Video | Checkpoints completed | Time | Notes / limitation |
