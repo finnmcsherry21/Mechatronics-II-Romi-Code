@@ -11,9 +11,10 @@ A Pololu Romi differential-drive robot that runs a timed obstacle course on its 
 
 ### Demonstration videos (hardware)
 
-| IMU testing | IR line-sensor testing | Line following |
-| :---: | :---: | :---: |
-| [![IMU testing](https://img.youtube.com/vi/m9fV6bM_3O8/hqdefault.jpg)](https://youtube.com/shorts/m9fV6bM_3O8) | [![IR sensor testing](https://img.youtube.com/vi/RjccSYLo_Yk/hqdefault.jpg)](https://youtube.com/shorts/RjccSYLo_Yk) | [![Line following](https://img.youtube.com/vi/WKRN5IU0Hq8/hqdefault.jpg)](https://youtube.com/shorts/WKRN5IU0Hq8) |
+| Official Run | IMU testing | IR line-sensor testing | Line following |
+| :---: | :---: | :---: | :---: |
+| [![Official Run](https://youtube.com/shorts/SVuECWp1M2g?is=YAa1N_ut3Q_EZ4dI)]https://www.youtube.com/shorts/SVuECWp1M2g)
+[![IMU testing](https://img.youtube.com/vi/m9fV6bM_3O8/hqdefault.jpg)](https://youtube.com/shorts/m9fV6bM_3O8) | [![IR sensor testing](https://img.youtube.com/vi/RjccSYLo_Yk/hqdefault.jpg)](https://youtube.com/shorts/RjccSYLo_Yk) | [![Line following](https://img.youtube.com/vi/WKRN5IU0Hq8/hqdefault.jpg)](https://youtube.com/shorts/WKRN5IU0Hq8) |
 
 | Area | What I built |
 | --- | --- |
