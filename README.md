@@ -68,11 +68,11 @@ stateDiagram-v2
     S16: 16 · Line follow the loop
     S16 --> S17: IMU accumulated turn = 360°
     S17: 17–18 · Exit loop, wave (4 heading-switched substates)
-    S17 --> S27: all sensors white
-    S27: 27–27.75 · Reverse arc, back into start box, face 0°
-    S27 --> S28: IMU heading
-    S28: 28 · Stop
-    S28 --> S0
+    S17 --> S18: all sensors white
+    S18: 18-20 · Reverse arc, back into start box, face 0°
+    S20 --> S21: IMU heading
+    S21: 21 · Stop
+    S21 --> S0
 ```
 
 The wave (state 18) is a single state with substates. The towers sit on the inside of every curve, so each substate moves the line's **target sensor** off center (sensor 8 on right-hand curves, sensor 4 on left-hand curves). The sensor bar then rides toward the outside of the curve, which keeps the chassis off the towers. The substate advances each time the IMU heading reaches the steepest point of the next slope.
