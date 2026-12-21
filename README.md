@@ -44,7 +44,6 @@ The strategy uses a small set of reusable **motion types** and a small set of **
 
 
 <img width="754" height="1978" alt="image" src="https://github.com/user-attachments/assets/6f877410-a982-496f-82b7-3b2a81800e94" />
-*State diagram of the chosen route, with each state using a motion type and end condition selected from the table above.*
 
 
 
@@ -100,26 +99,8 @@ at the T = 20 ms control period. Those two discrete numbers appear directly in t
 
 ## 4. Control architecture
 
-```mermaid
-flowchart LR
-    subgraph Outer["Outer loop · Line/Outer Control task (20 ms)"]
-        QTR["QTR-HD-13A<br/>13 ADC channels"] --> N["normalize<br/>(black/white cal)"] --> C["centroid<br/>x̄ = Σ i·sᵢ / Σ sᵢ"]
-        C --> E(("e = x̄ − x_ref"))
-        E --> LPI["Line PI<br/>clamp ±0.9·v"]
-        IMU["BNO055<br/>yaw rate"] -. lane change .-> YAW["Yaw-rate P loop"]
-    end
-    LPI -- "+Δ / −Δ" --> SP["ω_L* = v + Δ<br/>ω_R* = v − Δ"]
-    YAW -.-> SP
-    subgraph Inner["Inner loop · Motor tasks (20 ms, ×2)"]
-        SP --> VE(("ω* − ω")) --> VPI["Velocity PI<br/>anti-windup, ±7.2 V"]
-        VPI --> PWM["V → duty %<br/>TIM1 PWM 20 kHz"] --> HB["H-bridge + motor"]
-        HB --> ENC["Quadrature encoder<br/>TIM ENC_AB"]
-        ENC --> VE
-        ENC --> OBS["Observer<br/>[ω̂, θ̂, d̂]"]
-        VPI --> OBS
-        OBS -. "optional feedback (modes O / P)" .-> VE
-    end
-```
+<img width="1367" height="1053" alt="image" src="https://github.com/user-attachments/assets/f4ea875f-ffb2-4ccb-9a3e-b615a42f5926" />
+
 
 ### Inner loop: wheel-velocity PI with anti-windup
 
