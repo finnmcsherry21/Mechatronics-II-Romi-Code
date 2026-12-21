@@ -1,6 +1,6 @@
 # Autonomous Romi: Real-Time Control on a Microcontroller
 
-**Finn McSherry · ME 4305 Mechatronics II · Cal Poly, Fall 2026**
+**Finn McSherry and Annika Armstrong· ME 4305 Mechatronics II · Cal Poly, Fall 2026**
 <!-- TODO: add partner credit, e.g. "with <partner name>" -->
 
 A Pololu Romi differential-drive robot that runs a timed obstacle course on its own: line following, an IMU-guided lane change, a garage, an ultrasonic stop at a wall, a cup push, a full loop, and a wave section between towers, then back into the start box. All firmware is MicroPython on an STM32L476RG (Nucleo-64), written from the register and timer level up. There is no RTOS and no robotics library.
@@ -15,7 +15,7 @@ A Pololu Romi differential-drive robot that runs a timed obstacle course on its 
 | :---: | :---: | :---: | :---: |
 | [![Official Run](https://img.youtube.com/vi/SVuECWp1M2g/hqdefault.jpg)](https://www.youtube.com/shorts/SVuECWp1M2g) | [![IMU testing](https://img.youtube.com/vi/m9fV6bM_3O8/hqdefault.jpg)](https://youtube.com/shorts/m9fV6bM_3O8) | [![IR sensor testing](https://img.youtube.com/vi/RjccSYLo_Yk/hqdefault.jpg)](https://youtube.com/shorts/RjccSYLo_Yk) | [![Line following](https://img.youtube.com/vi/WKRN5IU0Hq8/hqdefault.jpg)](https://youtube.com/shorts/WKRN5IU0Hq8) |
 
-| Area | What I built |
+| Area | What we built |
 | --- | --- |
 | Embedded I/O | 20 kHz PWM motor drive, hardware quadrature decoding with 16-bit rollover handling, timed multi-channel ADC sampling, I²C IMU driver, ultrasonic time-of-flight |
 | Control | Cascaded loops: wheel-velocity PI with anti-windup, line-position PI, IMU yaw-rate loop |
@@ -41,39 +41,12 @@ The strategy uses a small set of reusable **motion types** and a small set of **
 | `rotate` | Opposite wheel speeds (spin) or one wheel stopped (pivot) | `heading_reached` (IMU, ±2°) |
 | `ultrasonic_approach` | Fixed wheel speeds toward the wall | `wall_distance` (HC-SR04) |
 
-```mermaid
-stateDiagram-v2
-    direction TB
-    [*] --> S0
-    S0: 0 · Wait (record IMU heading reference)
-    S0 --> S05: blue button (PC13)
-    S05: 0.5 · 3-2-1 countdown (non-blocking)
-    S05 --> S1: countdown done
-    S1: 1 · Line follow
-    S1 --> S2: encoders, distance reached
-    S2: 2 · Lane change right
-    S2 --> S25: dead-reckoned lateral offset = 0.20 m
-    S25: 2.5 · Rotate to 0°
-    S25 --> S3: IMU heading
-    S3: 3 · Line follow to garage
-    S3 --> S4: all sensors white (10 samples)
-    S4: 4–6 · Rotate / drive / rotate into garage
-    S4 --> S7: IMU heading, encoder distance
-    S7: 7 · Ultrasonic approach
-    S7 --> S8: range ≤ 55 mm
-    S8: 8–9 · Rotate, line follow to cross line
-    S8 --> S10: all sensors black
-    S10: 10–15 · Pivot, push cup, reverse, pivot back onto line
-    S10 --> S16: heading / distance checkpoints
-    S16: 16 · Line follow the loop
-    S16 --> S17: IMU accumulated turn = 360°
-    S17: 17–18 · Exit loop, wave (4 heading-switched substates)
-    S17 --> S18: all sensors white
-    S18: 18-20 · Reverse arc, back into start box, face 0°
-    S20 --> S21: IMU heading
-    S21: 21 · Stop
-    S21 --> S0
-```
+
+
+<img width="754" height="1978" alt="image" src="https://github.com/user-attachments/assets/6f877410-a982-496f-82b7-3b2a81800e94" />
+*State diagram of the chosen route, with each state using a motion type and end condition selected from the table above.*
+
+
 
 The wave (state 18) is a single state with substates. The towers sit on the inside of every curve, so each substate moves the line's **target sensor** off center (sensor 8 on right-hand curves, sensor 4 on left-hand curves). The sensor bar then rides toward the outside of the curve, which keeps the chassis off the towers. The substate advances each time the IMU heading reaches the steepest point of the next slope.
 
@@ -99,8 +72,8 @@ Wiring choices:
 
 - **20 kHz PWM.** This is above hearing range and much faster than the motor's electrical time constant, so the H-bridge sees a smooth average voltage. Each driver's SLEEP pin stays low (outputs off) until a motion actually starts, and the `finally:` block in `main.py` forces both drivers and the IR emitters off on any exit, including Ctrl-C.
 - **Line-sensor emitters off unless needed.** Driving the emitter-control lines from GPIO saves power and makes calibration repeatable.
-- **ECHO on a 5 V-tolerant pin.** The ultrasonic ECHO output is a 5 V signal, so it had to go to a 5 V-tolerant (FT) pin. I chose PC8/PC9 from the board's pin table after excluding pins already used by timers, ADCs and I²C.
-- **Sensor mount.** I designed the ultrasonic sensor mount in SolidWorks.
+- **ECHO on a 5 V-tolerant pin.** The ultrasonic ECHO output is a 5 V signal, so it had to go to a 5 V-tolerant (FT) pin. We chose PC8/PC9 from the board's pin table after excluding pins already used by timers, ADCs and I²C.
+- **Sensor mount.** The ultrasonic sensor mount was designed in SolidWorks.
 
 <!-- TODO: photo of the robot (top + side), close-up of the wiring / pin header, CAD render of the ultrasonic mount -->
 
@@ -108,7 +81,7 @@ Wiring choices:
 
 ## 3. Motor model from measured data
 
-Before tuning any controller, I characterized the motor and wheel on the real hardware with an open-loop voltage step. The plots below are **measured data**.
+Before tuning any controller, we characterized the motor and wheel on the real hardware with an open-loop voltage step. The plots below are **measured data**.
 
 | Steady-state speed vs voltage | Time-constant fit |
 | --- | --- |
@@ -169,18 +142,18 @@ A 3-state discrete Luenberger observer runs on every control pass. Its state is 
 
 $$\hat x_{k+1} = A_o\,\hat x_k + B_o\begin{bmatrix}V_k\\ \theta_k\end{bmatrix},\qquad \hat x = [\hat\omega,\ \hat\theta,\ \hat d]^T$$
 
-**Design, in MATLAB.** I started from the measured motor model augmented with a constant-disturbance state, where only the encoder angle is measured:
+**Design, in MATLAB.** We started from the measured motor model augmented with a constant-disturbance state, where only the encoder angle is measured:
 
 $$\dot\omega = -\tfrac{1}{\tau}\omega + \tfrac{K_m}{\tau}V + d,\qquad \dot\theta = \omega,\qquad \dot d = 0,\qquad y = \theta$$
 
-I discretized it with a zero-order hold at T = 20 ms (augment first, then discretize), checked observability, and placed the observer error poles with `place`. For the poles I used a dominant pair with ζ = 0.9 and a 0.3 s settling time (ω<sub>n</sub> = 14.8 rad/s), plus a third pole at −40 s⁻¹. Mapped through z = e<sup>sT</sup>, they land at z = 0.76 ± 0.10j and 0.45, all well inside the unit circle. MATLAB prints A<sub>o</sub> = A<sub>d</sub> − LC<sub>d</sub> and B<sub>o</sub> = [B<sub>d</sub>, L] at full precision, and I pasted them into the firmware. Re-running the script today reproduces the matrices in `NEWobserver.py` exactly.
+We discretized it with a zero-order hold at T = 20 ms (augment first, then discretize), checked observability, and placed the observer error poles with `place`. For the poles we used a dominant pair with ζ = 0.9 and a 0.3 s settling time (ω<sub>n</sub> = 14.8 rad/s), plus a third pole at −40 s⁻¹. Mapped through z = e<sup>sT</sup>, they land at z = 0.76 ± 0.10j and 0.45, all well inside the unit circle. MATLAB prints A<sub>o</sub> = A<sub>d</sub> − LC<sub>d</sub> and B<sub>o</sub> = [B<sub>d</sub>, L] at full precision, and we pasted them into the firmware. Re-running the script today reproduces the matrices in `NEWobserver.py` exactly.
 
 The disturbance row of A<sub>o</sub> is [0, −116.4, 1] and of B<sub>o</sub> is [0, 116.4], so d̂ integrates the position innovation (θ − θ̂). This is integral action inside the estimator, so a constant unmodeled torque gets absorbed instead of biasing ω̂.
 
 ![Simulink plant and observer subsystem](docs/images/simulink_plant_and_observer.png)
 *Simulink plant and observer subsystem: the motor model, then the integrator and encoder quantization, then the discrete observer (A<sub>o</sub>, B<sub>o</sub>).*
 
-**Checking it in Simulink.** I used the course's Simulink template with my parameters. It runs three identical PI loops on the motor model, including encoder (2π/1440 rad) and PWM quantization, and each loop uses a different speed estimate: a finite difference, a 5-sample moving average, or the observer. After the 0.3 s transient, the RMS velocity-estimate error was **0.073 rad/s** for the finite difference, **0.050 rad/s** for the moving average, and **0.006 rad/s** for the observer. The moving average also lags badly during the step, with errors up to 1.07 rad/s. These numbers are from simulation; the model does not include static friction.
+**Checking it in Simulink.** We used the course's Simulink template with our parameters. It runs three identical PI loops on the motor model, including encoder (2π/1440 rad) and PWM quantization, and each loop uses a different speed estimate: a finite difference, a 5-sample moving average, or the observer. After the 0.3 s transient, the RMS velocity-estimate error was **0.073 rad/s** for the finite difference, **0.050 rad/s** for the moving average, and **0.006 rad/s** for the observer. The moving average also lags badly during the step, with errors up to 1.07 rad/s. These numbers are from simulation; the model does not include static friction.
 
 ![Simulink estimator errors](docs/images/simulink_estimator_errors.png)
 *Simulink Data Inspector: true minus estimated wheel speed (rad/s) over 1 s, all three panels on the same scale. From the top: finite difference, 5-sample moving average, observer.*
@@ -231,34 +204,24 @@ Each subsystem is a Python **generator**: it does one short slice of work, then 
 | Ultrasonic | 2 | 80 ms | One HC-SR04 ping; stores the latest range (the sensor needs ≥ 60 ms between pings) |
 | User Input | 0 | 1 ms | Non-blocking USB-serial command menu (tuning, calibration, tests) |
 
-```mermaid
-flowchart TB
-    UI["User Input<br/>P0 · 1 ms"] -- "start / gains / calibrate" --> FT
-    FT["Final Track FSM<br/>P4 · 20 ms"] -- "enable, speed, gains,<br/>line target, lane request" --> LC
-    US["Ultrasonic<br/>P2 · 80 ms"] -- "distance_m" --> FT
-    LC["Line / Outer Control<br/>P3 · 20 ms"] -- "ω_L*, ω_R*" --> ML["Left Motor<br/>P2 · 20 ms"]
-    LC -- "ω_L*, ω_R*" --> MR["Right Motor<br/>P2 · 20 ms"]
-    FT -- "start/stop, speeds (rotate, dead-reckon)" --> ML
-    FT -- "start/stop, speeds" --> MR
-    ML -- "wheel position" --> FT
-    MR -- "wheel position" --> FT
-```
+<img width="1360" height="1639" alt="image" src="https://github.com/user-attachments/assets/e86ec742-bd9a-4802-bedf-87a8adf57bfb" />
+
 
 Data moves between tasks through shared object attributes rather than queues. Each value has exactly one writer task, which keeps the design simple and free of races in a cooperative system.
 
 Even the countdown before the run is non-blocking. Instead of `sleep(1)`, it compares `ticks_ms()` against a deadline, so the control loops keep running.
 
-**A lesson from the real robot.** On the bench, the first line-follow segment never ended even though the motors were running. Tracing it showed **task starvation**: with real CPU cost per task, the higher-priority control tasks kept the scheduler busy, so the low-priority state machine never got a turn to check its end condition. The simulator had missed this because it gives code zero execution time. I reproduced the failure in the simulator by adding a per-task CPU cost, then fixed it on the robot by raising the state machine's priority. The scheduler's built-in profiler (run count, average and max duration per task, printed on exit) is the tool for checking timing margins.
+**A lesson from the real robot.** On the bench, the first line-follow segment never ended even though the motors were running. Tracing it showed **task starvation**: with real CPU cost per task, the higher-priority control tasks kept the scheduler busy, so the low-priority state machine never got a turn to check its end condition. The simulator had missed this because it gives code zero execution time. We reproduced the failure in the simulator by adding a per-task CPU cost, then fixed it on the robot by raising the state machine's priority. The scheduler's built-in profiler (run count, average and max duration per task, printed on exit) is the tool for checking timing margins.
 
 <!-- TODO: add a profiler snapshot captured DURING a run (not idle), e.g. docs/images/profiler_run.png, with one sentence on worst-case task duration vs the 20 ms period -->
 
-**Memory on a microcontroller.** The full firmware first hit `MemoryError` at import time on the STM32. I fixed it by splitting the state machine into three modules (states / motion types / end conditions), calling `gc.collect()` between imports, preallocating fixed-size `array('f')` logs, and using the scheduler already frozen into the firmware image instead of a second copy in RAM.
+**Memory on a microcontroller.** The full firmware first hit `MemoryError` at import time on the STM32. We fixed it by splitting the state machine into three modules (states / motion types / end conditions), calling `gc.collect()` between imports, preallocating fixed-size `array('f')` logs, and using the scheduler already frozen into the firmware image instead of a second copy in RAM.
 
 ---
 
 ## 6. Simulator: a first guess at speeds and gains
 
-Testing on the real track costs time and batteries, so I built a **software-in-the-loop simulator** ([`Simulation/`](Simulation/README.md)). It runs the **unmodified firmware** (`main.py`, the scheduler, all controllers and the state-machine code) against fake `pyb` hardware. The fake hardware includes:
+Testing on the real track costs time and batteries, so we built a **software-in-the-loop simulator** ([`Simulation/`](Simulation/README.md)). It runs the **unmodified firmware** (`main.py`, the scheduler, all controllers and the state-machine code) against fake `pyb` hardware. The fake hardware includes:
 
 - a kinematic robot driven by the measured first-order motor model (a = 0.627, b = 1.31 per 20 ms);
 - randomized wheel-radius and motor-gain mismatch, static friction, and start-pose error;
@@ -285,7 +248,7 @@ A coordinate-descent tuner searched speeds and gains per course segment. It kept
 ![Simulated signals](docs/images/sim_full_track_signals.png)
 </details>
 
-**Will it work on a robot that isn't perfect?** The figure above is one robot. To see how sensitive the plan is, I ran the same firmware and settings on 30 randomized robots; each had its own motor-gain and wheel-radius mismatch, friction and start-pose error. 26 of 30 finished, taking 33.5–34.3 s and ending a median 24 mm (at most 35 mm) from the start point. All four failures happened at the same place: the robot came out of the lane change too far right and hit the garage wall. That points to the lane change as the weakest step, so it got the most attention on the real robot.
+**Will it work on a robot that isn't perfect?** The figure above is one robot. To see how sensitive the plan is, we ran the same firmware and settings on 30 randomized robots; each had its own motor-gain and wheel-radius mismatch, friction and start-pose error. 26 of 30 finished, taking 33.5–34.3 s and ending a median 24 mm (at most 35 mm) from the start point. All four failures happened at the same place: the robot came out of the lane change too far right and hit the garage wall. That points to the lane change as the weakest step, so it got the most attention on the real robot.
 
 ![Robustness over 30 randomized robots](docs/images/sim_robustness_30_robots.png)
 
@@ -301,7 +264,7 @@ A coordinate-descent tuner searched speeds and gains per course segment. It kept
 
 *All figures in this section are simulation output, not hardware. The robustness and gain figures were run on the firmware as of Nov 30, 2026, the same version as the full-course run above.*
 
-**How I used it, and its limits.** The simulator gave a starting point (gain ratios, which segments could go fast, how to get through the wave) and it caught logic bugs before any hardware run. The real robot still needed hand tuning. Final speeds are substantially lower than the simulator's optimum: several states scale speed by ⅓, and line gains were retuned on the track. The main gaps are CPU timing (see the starvation lesson above), carpet and tape reflectance, and real sensor noise. I treated simulator numbers as a first guess and never as the answer.
+**How we used it, and its limits.** The simulator gave a starting point (gain ratios, which segments could go fast, how to get through the wave) and it caught logic bugs before any hardware run. The real robot still needed hand tuning. Final speeds are substantially lower than the simulator's optimum: several states scale speed by ⅓, and line gains were retuned on the track. The main gaps are CPU timing (see the starvation lesson above), carpet and tape reflectance, and real sensor noise. We treated simulator numbers as a first guess and never as the answer.
 
 ---
 
